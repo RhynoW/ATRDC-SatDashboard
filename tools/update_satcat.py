@@ -19,6 +19,13 @@ SATCAT 每日異動（satcat_change／satcat_change_meta 表）：① Space-Trac
 
 SupGP（supgp／supgp_meta 表）：CelesTrak 營運商補充星曆（Starlink、OneWeb、Planet、Kuiper 等），供一箭多星身分比對；
 每檔每天一次（CelesTrak 規範同一檔 2 小時內只能抓一次），失敗沿用 7 天內快取。
+SupGP 歷史存檔（DB/supgp_history.duckdb，機動標註用）：每個檔只含各星最新一筆，抓得少就永久遺失中間版本，
+因此另以排程（archive_supgp.bat，每 6 小時）執行 --supgp-archive-only；每日管線沿用同一份快取。
+product 欄：fit＝營運商擬合（同曆元保留第一筆）／pred＝預報（iss、css、gps 整檔，或曆元晚於下載時間；同曆元以最新下載覆蓋）。
+downloaded_at 欄＝快取檔實際下載時間（舊資料為空）。
+
+  python tools/update_satcat.py --supgp-archive-only   # 只存檔
+  python tools/update_satcat.py --supgp-coverage       # 覆蓋率摘要（有來源超過 30 小時無新資料 → 結束碼 1）
 
 每日管線由 tools/merge_storymap_tle.py 結束時呼叫（失敗只警告、不中斷管線）。
 
@@ -481,6 +488,8 @@ def update_gcat(target: Path, max_age_h: float = 20.0) -> None:
 SUPGP_FILES = ["starlink", "oneweb", "planet", "kuiper", "iridium", "orbcomm", "ses", "intelsat", "telesat", "iss", "css", "gps", "glonass", "ast"]
 SUPGP_CACHE = Path(tempfile.gettempdir()) / "atrdc_supgp_pipeline"
 SUPGP_HIST = APP / "DB" / "supgp_history.duckdb"   # 歷史存檔（不隨 slim DB 發布、不被每日重建覆蓋；機動標註用）
+SUPGP_PRED_FILES = {"iss", "css", "gps"}   # 營運商預報星曆（整檔皆預報，一次含多個未來曆元）；其餘檔以「曆元晚於下載時間」判定預報
+SUPGP_MIN_AGE_H = 2.0                      # CelesTrak：同一檔 2 小時內只能抓一次
 _A5 = "ABCDEFGHJKLMNPQRSTUVWXYZ"   # Alpha-5：A=10 … Z=33（無 I、O）
 
 
@@ -502,22 +511,66 @@ def _tle_epoch(l1: str) -> datetime | None:
     return datetime(y, 1, 1, tzinfo=timezone.utc) + timedelta(days=doy - 1)
 
 
-def archive_supgp(data: list[list[str]], fetched_at: str, path: Path | None = None) -> tuple[int, int]:
-    """SupGP 附加寫入歷史檔（同一顆同一曆元只留第一筆）→（新增筆數, 總筆數）"""
+def _connect_retry(path: Path, tries: int = 6, wait_s: float = 20.0, read_only: bool = False):
+    """歷史檔可能同時被每日管線與存檔排程開啟（DuckDB 單一寫入者）→ 稍候重試"""
+    for k in range(tries):
+        try:
+            return duckdb.connect(str(path), read_only=read_only)
+        except duckdb.IOException:
+            if k == tries - 1:
+                raise
+            time.sleep(wait_s)
+
+
+def _hist_schema(con) -> None:
+    """建表／升級欄位：product＝fit（營運商擬合）／pred（預報）；downloaded_at＝實際下載時間（快取檔時間）"""
+    con.execute("""CREATE TABLE IF NOT EXISTS supgp_hist (norad_id INTEGER, epoch_utc TIMESTAMP, file VARCHAR, name VARCHAR,
+                   line1 VARCHAR, line2 VARCHAR, fetched_at VARCHAR, PRIMARY KEY (norad_id, epoch_utc))""")
+    cols = {r[0] for r in con.execute("SELECT column_name FROM information_schema.columns WHERE table_name='supgp_hist'").fetchall()}
+    if "product" not in cols:
+        con.execute("ALTER TABLE supgp_hist ADD COLUMN product VARCHAR")
+        # 舊資料沒有下載時間，以存檔時間近似判定
+        pred = ",".join(f"'{f}'" for f in sorted(SUPGP_PRED_FILES))
+        con.execute(f"""UPDATE supgp_hist SET product = CASE WHEN file IN ({pred})
+                        OR epoch_utc > CAST(fetched_at AS TIMESTAMP) THEN 'pred' ELSE 'fit' END""")
+    if "downloaded_at" not in cols:
+        con.execute("ALTER TABLE supgp_hist ADD COLUMN downloaded_at VARCHAR")   # 舊資料留空（未知）
+
+
+def archive_supgp(data: list[list[str]], fetched_at: str, path: Path | None = None,
+                  downloaded: dict[str, str] | None = None) -> tuple[int, int]:
+    """SupGP 附加寫入歷史檔 →（新增筆數, 總筆數）
+
+    擬合（fit）：同一顆同一曆元只留第一筆。預報（pred）：同一曆元以最新下載版本覆蓋（營運商會修訂預報）。
+    downloaded：{檔名: 下載時間 ISO}；缺漏時以 fetched_at 代替。"""
     path = path or SUPGP_HIST
     path.parent.mkdir(parents=True, exist_ok=True)
+    downloaded = downloaded or {}
     rows = []
     for f, name, l1, l2 in data:
         n, ep = _norad5(l1[2:7]), _tle_epoch(l1)
-        if n is not None and ep is not None:
-            rows.append((n, ep.replace(tzinfo=None), f, name, l1, l2, fetched_at))
-    con = duckdb.connect(str(path))
+        if n is None or ep is None:
+            continue
+        dl = downloaded.get(f, fetched_at)
+        dl_dt = datetime.strptime(dl, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+        prod = "pred" if (f in SUPGP_PRED_FILES or ep > dl_dt) else "fit"
+        rows.append((n, ep.replace(tzinfo=None), f, name, l1, l2, fetched_at, prod, dl))
+    con = _connect_retry(path)
     try:
-        con.execute("""CREATE TABLE IF NOT EXISTS supgp_hist (norad_id INTEGER, epoch_utc TIMESTAMP, file VARCHAR, name VARCHAR,
-                       line1 VARCHAR, line2 VARCHAR, fetched_at VARCHAR, PRIMARY KEY (norad_id, epoch_utc))""")
+        _hist_schema(con)
         before = con.execute("SELECT count(*) FROM supgp_hist").fetchone()[0]
         if rows:
-            con.executemany("INSERT OR IGNORE INTO supgp_hist VALUES (?,?,?,?,?,?,?)", rows)
+            con.execute("""CREATE TEMP TABLE stg (norad_id INTEGER, epoch_utc TIMESTAMP, file VARCHAR, name VARCHAR, line1 VARCHAR,
+                           line2 VARCHAR, fetched_at VARCHAR, product VARCHAR, downloaded_at VARCHAR)""")
+            con.executemany("INSERT INTO stg VALUES (?,?,?,?,?,?,?,?,?)", rows)
+            # 同批同鍵只取一筆（最新下載者），否則 ON CONFLICT 會對同列更新兩次而報錯
+            con.execute("""INSERT INTO supgp_hist (norad_id, epoch_utc, file, name, line1, line2, fetched_at, product, downloaded_at)
+                           SELECT norad_id, epoch_utc, file, name, line1, line2, fetched_at, product, downloaded_at FROM stg
+                           QUALIFY row_number() OVER (PARTITION BY norad_id, epoch_utc ORDER BY downloaded_at DESC) = 1
+                           ON CONFLICT (norad_id, epoch_utc) DO UPDATE SET
+                             name=excluded.name, line1=excluded.line1, line2=excluded.line2, fetched_at=excluded.fetched_at,
+                             downloaded_at=excluded.downloaded_at
+                           WHERE supgp_hist.product='pred' AND excluded.downloaded_at > coalesce(supgp_hist.downloaded_at, '')""")
         total = con.execute("SELECT count(*) FROM supgp_hist").fetchone()[0]
         con.execute("CHECKPOINT")
     finally:
@@ -535,37 +588,64 @@ def _parse_tle3(text: str) -> list[tuple[str, str, str]]:
     return out
 
 
-def _supgp_file(f: str, max_age_h: float) -> tuple[list[tuple[str, str, str]], str]:
-    """下載一個 SupGP 檔（CelesTrak 規範：同一檔 2 小時內只能抓一次；本管線快取 20 小時，失敗退回 7 天內快取）→（資料, 狀態）"""
+def _iso(ts: float) -> str:
+    return datetime.fromtimestamp(ts, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _supgp_file(f: str, max_age_h: float) -> tuple[list[tuple[str, str, str]], str, str | None]:
+    """下載一個 SupGP 檔（CelesTrak 規範：同一檔 2 小時內只能抓一次；快取未滿 max_age_h 小時直接用，失敗退回 7 天內快取）
+    →（資料, 狀態, 實際下載時間 ISO＝快取檔修改時間）"""
     SUPGP_CACHE.mkdir(exist_ok=True)
     p = SUPGP_CACHE / f"{f}.tle"
     age = (time.time() - p.stat().st_mtime) / 3600 if p.exists() else 1e9
     cached = _parse_tle3(p.read_text(encoding="utf-8")) if p.exists() else []
-    if age < max_age_h and cached:
-        return cached, "快取"
+    if age < max(max_age_h, SUPGP_MIN_AGE_H) and cached:
+        return cached, "快取", _iso(p.stat().st_mtime)
     try:
         r = requests.get(f"{CT}/NORAD/elements/supplemental/sup-gp.php", params={"FILE": f, "FORMAT": "tle"}, timeout=120, headers={"User-Agent": UA})
         r.raise_for_status()
         rows = _parse_tle3(r.text)
         if rows:
             p.write_text(r.text, encoding="utf-8")
-            return rows, "下載"
+            return rows, "下載", _iso(p.stat().st_mtime)
         msg = r.text.strip().splitlines()[0][:80] if r.text.strip() else "空白"
     except Exception as e:
         msg = str(e)[:80]
     if cached and age < 168:
-        return cached, f"沿用 {age:.0f} 小時前快取（{msg}）"
-    return [], f"無資料（{msg}）"
+        return cached, f"沿用 {age:.0f} 小時前快取（{msg}）", _iso(p.stat().st_mtime)
+    return [], f"無資料（{msg}）", None
 
 
-def update_supgp(target: Path, max_age_h: float = 20.0) -> None:
-    data, used = [], []
+def fetch_supgp(max_age_h: float) -> tuple[list[list[str]], list[str], dict[str, str]]:
+    """抓全部 SupGP 檔 →（[[檔, 名稱, l1, l2]], 有資料的檔, {檔: 下載時間}）"""
+    data, used, downloaded = [], [], {}
     for f in SUPGP_FILES:
-        rows, st = _supgp_file(f, max_age_h)
+        rows, st, dl = _supgp_file(f, max_age_h)
         print(f"  SupGP {f}：{len(rows):,} 筆（{st}）")
         if rows:
             used.append(f)
+            downloaded[f] = dl
             data.extend([f, n, l1, l2] for n, l1, l2 in rows)
+    return data, used, downloaded
+
+
+def _archive_and_report(data: list[list[str]], downloaded: dict[str, str]) -> None:
+    if not data:
+        return
+    try:
+        add, total = archive_supgp(data, datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), downloaded=downloaded)
+        print(f"  SupGP 歷史存檔 {SUPGP_HIST.name}：新增 {add:,} 筆、累計 {total:,} 筆")
+    except Exception as e:
+        print(f"⚠ SupGP 歷史存檔失敗（不影響 DB）：{e}")
+        return
+    try:
+        supgp_coverage()
+    except Exception as e:
+        print(f"⚠ SupGP 覆蓋率摘要失敗：{e}")
+
+
+def update_supgp(target: Path, max_age_h: float = 20.0) -> None:
+    data, used, downloaded = fetch_supgp(max_age_h)
     con = duckdb.connect(str(target))
     try:
         con.begin()
@@ -585,12 +665,55 @@ def update_supgp(target: Path, max_age_h: float = 20.0) -> None:
     finally:
         con.close()
     print(f"✅ SupGP 寫入 {target.name}：{len(data):,} 筆（{', '.join(used) or '無'}）")
-    if data:
-        try:
-            add, total = archive_supgp(data, datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
-            print(f"  SupGP 歷史存檔 {SUPGP_HIST.name}：新增 {add:,} 筆、累計 {total:,} 筆")
-        except Exception as e:
-            print(f"⚠ SupGP 歷史存檔失敗（不影響 DB）：{e}")
+    _archive_and_report(data, downloaded)
+
+
+def archive_supgp_only(max_age_h: float = 5.5) -> int:
+    """只更新歷史存檔、不動 slim DB（排程每 6 小時執行；快取未滿 max_age_h 小時不重抓）→ 結束碼"""
+    print(f"[{datetime.now(timezone.utc):%Y-%m-%d %H:%M:%SZ}] SupGP 存檔排程")
+    data, _, downloaded = fetch_supgp(max_age_h)
+    if not data:
+        print("❌ 所有 SupGP 檔皆無資料")
+        return 1
+    _archive_and_report(data, downloaded)
+    return 0
+
+
+def supgp_coverage(days: int = 3, path: Path | None = None, stale_h: float = 30.0) -> list[str]:
+    """各檔近 days 天（UTC，依下載時間）每天新增筆數；某檔超過 stale_h 小時沒有新資料 → 警告。回傳警告的檔名。"""
+    path = path or SUPGP_HIST
+    con = _connect_retry(path, read_only=True)
+    try:
+        cutoff = (datetime.now(timezone.utc) - timedelta(days=days - 1)).replace(hour=0, minute=0, second=0, microsecond=0, tzinfo=None)
+        d = con.execute("""
+            WITH t AS (SELECT file, product, CAST(coalesce(downloaded_at, fetched_at) AS TIMESTAMP) dl FROM supgp_hist)
+            SELECT file, strftime(dl, '%m-%d') dday, count(*) n, sum((product='pred')::INT) npred FROM t
+            WHERE dl >= ? GROUP BY 1, 2""", [cutoff]).fetchall()
+        last = dict(con.execute("""SELECT file, max(CAST(coalesce(downloaded_at, fetched_at) AS TIMESTAMP)) FROM supgp_hist
+                                    GROUP BY 1""").fetchall())
+    finally:
+        con.close()
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    day_list = [(now - timedelta(days=k)).strftime("%m-%d") for k in range(days - 1, -1, -1)]
+    cnt = {(f, dd): (n, p) for f, dd, n, p in d}
+    print(f"  SupGP 覆蓋率（近 {days} 天新增筆數，UTC；括號＝其中預報）")
+    print("    " + f"{'檔':<9}" + "".join(f"{dd:>12}" for dd in day_list) + "   最後下載")
+    warn = []
+    for f in SUPGP_FILES:
+        cells = []
+        for dd in day_list:
+            n, p = cnt.get((f, dd), (0, 0))
+            cells.append(f"{n:>12,}" if not p else f"{f'{n:,}({p:,})':>12}")
+        lf = last.get(f)
+        age = (now - lf).total_seconds() / 3600 if lf else None
+        flag = "" if age is not None and age <= stale_h else "  ⚠"
+        if flag:
+            warn.append(f)
+        tail = f"{lf:%m-%d %H:%M}（{age:.0f} 小時前）" if lf else "無"
+        print("    " + f"{f:<9}" + "".join(cells) + "   " + tail + flag)
+    if warn:
+        print(f"  ⚠ 超過 {stale_h:.0f} 小時沒有新資料：{', '.join(warn)}")
+    return warn
 
 
 def run(target: Path, source: str = "auto", max_age_h: float = 20.0, gcat: bool = True, changes: bool = True, supgp: bool = True) -> None:
@@ -623,7 +746,15 @@ def main() -> int:
     ap.add_argument("--no-gcat", action="store_true", help="不更新 GCAT 建議名稱資料")
     ap.add_argument("--no-changes", action="store_true", help="不更新 SATCAT 每日異動")
     ap.add_argument("--no-supgp", action="store_true", help="不更新 SupGP 營運商補充星曆")
+    ap.add_argument("--supgp-archive-only", action="store_true",
+                    help="只抓 SupGP 寫入歷史存檔（不動 slim DB；排程每 6 小時，快取未滿 --max-age-hours 不重抓，預設 5.5）")
+    ap.add_argument("--supgp-coverage", action="store_true", help="只印 SupGP 歷史存檔覆蓋率摘要")
     args = ap.parse_args()
+    if args.supgp_coverage:
+        return 1 if supgp_coverage() else 0
+    if args.supgp_archive_only:
+        ma = args.max_age_hours if "--max-age-hours" in sys.argv else 5.5
+        return archive_supgp_only(ma)
     target = Path(args.target)
     if not target.exists():
         print(f"❌ 目標 DB 不存在：{target}")

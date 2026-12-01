@@ -61,6 +61,20 @@ td.num{font-variant-numeric:tabular-nums;text-align:right}
     </div>
     <div class="muted">半徑 0＝只看中心點（用中心點的實際仰角與離天底角判定）；半徑 &gt; 0＝衛星偵照範圍與該圓形區域有交集就算可偵照。</div>
   </div>
+  <div class="card">
+    <h2>自訂範圍（多邊形區域）</h2>
+    <div class="tw" style="max-height:220px"><table id="areas"><thead><tr><th>使用</th><th>名稱</th><th>點數</th><th>範圍（西, 南, 東, 北）</th><th>備註</th><th></th></tr></thead><tbody></tbody></table></div>
+    <div class="row" style="margin-top:8px">
+      <button onclick="FC.areas.draw()">✏ 在地圖上繪製</button>
+      <label class="btn">📂 匯入 GeoJSON／Shapefile<input type="file" multiple accept=".geojson,.json,.shp,.dbf,.prj,.cpg,.zip" style="display:none" onchange="FC.areas.importFiles(this)"/></label>
+      <select id="country-sel" style="max-width:260px"><option value="">載入國界中…</option></select><button onclick="FC.areas.addCountry()">加入國界範圍</button>
+      <button id="btn-save-areas" onclick="FC.areas.save()">儲存範圍清單</button>
+      <span id="area-msg" class="msg"></span>
+    </div>
+    <div id="area-pick"></div>
+    <div class="muted">範圍清單存在這個瀏覽器。勾選「使用」的範圍與上方中心點一起計算：衛星偵照範圍（或可見範圍）與多邊形有交集就算過頂／可偵照；仰角、方位、日照以範圍中心計。
+      Shapefile 請一起選 .shp、.dbf、.prj（或打包成 .zip），GeoJSON 選 .geojson／.json；座標須為 WGS84 經緯度。點數過多時自動簡化到 3,000 點以下。</div>
+  </div>
   <details class="card" id="attr-card">
     <summary style="cursor:pointer;font-size:14px;font-weight:600;color:var(--hi)">衛星屬性（簡要版輸出用：衛星隸屬、解析度）<span id="attr-count" class="muted"></span></summary>
     <div class="muted" style="margin:8px 0">簡要版檔案 A 的「衛星隸屬」「解析度」取自此表；隸屬空白＝依 SATCAT 國別（中國顯示為「中共」）。「國際名稱」用目前顯示名稱，可到「衛星管理」更名。
@@ -121,6 +135,7 @@ td.num{font-variant-numeric:tabular-nums;text-align:right}
 <script src="/static/js/satadmin_store.js"></script>
 <script src="/static/js/obs_model.js"></script>
 <script src="/static/js/obs_store.js"></script>
+<script src="/static/js/forecast_areas.js"></script>
 <script src="/static/js/forecast.js"></script>
 </body>
 </html>

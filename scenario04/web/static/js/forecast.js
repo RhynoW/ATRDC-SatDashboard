@@ -267,9 +267,13 @@
   // ── 執行 ──
   function setLook(v) { $('look').value = v; }
   function run() {
-    var s = sites();
-    if (!s.length) { msg('run-msg', '請至少設定一個中心點'); return; }
-    if (s.some(function (x) { return !x.name || isNaN(x.lat) || isNaN(x.lon); })) { msg('run-msg', '每個中心點都需要名稱與經緯度'); return; }
+    var s0 = sites();
+    if (s0.some(function (x) { return !x.name || isNaN(x.lat) || isNaN(x.lon); })) { msg('run-msg', '每個中心點都需要名稱與經緯度'); return; }
+    var s = s0.concat(AREAS.used());
+    if (!s.length) { msg('run-msg', '請至少設定一個中心點，或勾選一個自訂範圍'); return; }
+    if (s.length > 30) { msg('run-msg', '中心點加自訂範圍最多 30 個（目前 ' + s.length + ' 個）'); return; }
+    var seen = {}, dup = s.filter(function (x) { var k = x.name.toUpperCase(); if (seen[k]) return true; seen[k] = 1; return false; })[0];
+    if (dup) { msg('run-msg', '名稱重複：「' + dup.name + '」（中心點與自訂範圍的名稱需各不相同）'); return; }
     var groups = Array.prototype.map.call(document.querySelectorAll('.g-chk:checked'), function (c) { return c.value; });
     var norads = ($('norads').value.match(/\d+/g) || []).map(Number);
     var sp = period();
@@ -317,7 +321,17 @@
     }).join('') || '<tr><td colspan="14" class="muted">期間內沒有符合條件的過頂</td></tr>';
   }
 
-  window.FC = { addPoi: addPoi, addSite: addSite, saveSites: saveSites, run: run, setLook: setLook,
+  // 自訂範圍（多邊形區域）：存在這個瀏覽器（localStorage）
+  var AREA_KEY = 'atrdc_forecast_areas_v1';
+  var AREAS = window.ForecastAreas.ui({
+    canSave: true,
+    load: function () { try { return Promise.resolve(JSON.parse(localStorage.getItem(AREA_KEY) || '[]')); } catch (e) { return Promise.resolve([]); } },
+    save: function (list) {
+      try { localStorage.setItem(AREA_KEY, JSON.stringify(list)); } catch (e) { return Promise.reject(new Error('瀏覽器無法儲存（可能是私密瀏覽模式或空間不足）')); }
+      return Promise.resolve('已儲存 ' + list.length + ' 個範圍（本瀏覽器）');
+    },
+  }, sites);
+  window.FC = { addPoi: addPoi, addSite: addSite, saveSites: saveSites, run: run, setLook: setLook, areas: AREAS,
     addAttr: addAttr, saveAttrs: saveAttrs, importAttrs: importAttrs, exportAttrs: exportAttrs };
   initPeriod();
   loadAttrs();

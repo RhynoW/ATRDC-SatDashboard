@@ -50,6 +50,123 @@ def gmst_arr(jd: np.ndarray) -> np.ndarray:
     return np.deg2rad(deg)
 
 
+
+# ── 自訂範圍（多邊形）幾何：與 Rust src/forecast.rs 的 Poly 逐式相同 ─────────────────────
+# 距離＝星下點到多邊形的地心角（rad）：在多邊形內為 0，否則為到各邊（大圓弧）的最短距離。
+# 內外判定：經度以區域中心為基準展開後的經緯度平面偶奇規則。
+# 預先篩選：到外接球冠中心的距離減球冠半徑 > 0.6 rad 時直接回傳這個下界。
+MAX_RING_POINTS = 5000
+MAX_RINGS = 100
+POLY_FAR = 0.6
+
+
+def _wrap180(x):
+    return ((x + 540.0) % 360.0) - 180.0
+
+
+def _ring_points(r) -> list:
+    v = [[float(p[0]), float(p[1])] for p in r]
+    while len(v) > 1 and v[0] == v[-1]:
+        v.pop()
+    return v
+
+
+def _unit_ll(lat: float, lon: float) -> np.ndarray:
+    la, lo = math.radians(lat), math.radians(lon)
+    return np.array([math.cos(la) * math.cos(lo), math.cos(la) * math.sin(lo), math.sin(la)])
+
+
+class Poly:
+    def __init__(self, rings):
+        rs = [r for r in (_ring_points(r) for r in rings) if len(r) >= 3]
+        if not rs:
+            raise ValueError("範圍無效")
+        self.xyz = [np.array([_unit_ll(p[1], p[0]) for p in r]) for r in rs]
+        c = np.sum(np.vstack(self.xyz), axis=0)
+        n = float(np.sqrt(c @ c))
+        if n < 1e-9:
+            raise ValueError("範圍無效")
+        self.center = c / n
+        self.center_ll = (math.degrees(math.asin(max(-1.0, min(1.0, self.center[2])))), math.degrees(math.atan2(self.center[1], self.center[0])))
+        self.cap_r = max(float(np.max(np.arccos(np.clip(x @ self.center, -1, 1)))) for x in self.xyz)
+        self.ref_lon = self.center_ll[1]
+        self.ll = [np.array([[_wrap180(p[0] - self.ref_lon), p[1]] for p in r]) for r in rs]
+
+        # 全部邊（向量化）：A、B 端點單位向量、平面座標，大圓法向量
+        ea, eb, la_, lb_ = [], [], [], []
+        for x, l in zip(self.xyz, self.ll):
+            ea.append(x); eb.append(np.roll(x, -1, axis=0)); la_.append(l); lb_.append(np.roll(l, -1, axis=0))
+        self.ea, self.eb = np.vstack(ea), np.vstack(eb)
+        self.la, self.lb = np.vstack(la_), np.vstack(lb_)
+        nv = np.cross(self.ea, self.eb)
+        self.nn = np.sqrt(np.einsum("ij,ij->i", nv, nv))
+        self.nv = nv / np.where(self.nn >= 1e-12, self.nn, 1.0)[:, None]
+
+    def inside(self, lon: np.ndarray, lat: np.ndarray) -> np.ndarray:
+        x = _wrap180(np.asarray(lon, float) - self.ref_lon)[:, None]
+        y = np.asarray(lat, float)[:, None]
+        a0, a1, b0, b1 = self.la[:, 0], self.la[:, 1], self.lb[:, 0], self.lb[:, 1]
+        dy = np.where(b1 == a1, 1.0, b1 - a1)
+        cond = ((a1 > y) != (b1 > y)) & (x < (b0 - a0) * (y - a1) / dy + a0)
+        return (np.count_nonzero(cond, axis=1) % 2) == 1
+
+    def _dist_edges(self, p: np.ndarray) -> np.ndarray:
+        """p (M,3) → 到所有邊的最短地心角 (M,)；與 Rust Poly::seg 逐式相同"""
+        da = np.arccos(np.clip(p @ self.ea.T, -1, 1))
+        db = np.arccos(np.clip(p @ self.eb.T, -1, 1))
+        dmin = np.minimum(da, db)
+        s = p @ self.nv.T                                         # (M,E)
+        cp = p[:, None, :] - s[:, :, None] * self.nv[None, :, :]  # (M,E,3)
+        cn = np.sqrt(np.einsum("mek,mek->me", cp, cp))
+        good = (cn >= 1e-12) & (self.nn >= 1e-12)[None, :]
+        cp = cp / np.where(good, cn, 1.0)[:, :, None]
+        c1 = np.einsum("mek,ek->me", np.cross(self.ea[None, :, :], cp), self.nv)
+        c2 = np.einsum("mek,ek->me", np.cross(cp, self.eb[None, :, :]), self.nv)
+        on = (c1 >= 0) & (c2 >= 0) & good
+        d = np.where(on, np.arcsin(np.clip(np.abs(s), 0, 1)), dmin)
+        return d.min(axis=1)
+
+    def dist(self, u: np.ndarray, lon: np.ndarray, lat: np.ndarray) -> np.ndarray:
+        u = np.atleast_2d(u)
+        lon, lat = np.atleast_1d(lon).astype(float), np.atleast_1d(lat).astype(float)
+        dc = np.arccos(np.clip(u @ self.center, -1, 1))
+        out = dc - self.cap_r
+        near = np.nonzero(out <= POLY_FAR)[0]
+        if len(near):
+            out = out.copy()
+            blk = max(1, 400000 // max(len(self.ea), 1))           # 分塊，限制 (M,E,3) 暫存陣列大小
+            for i in range(0, len(near), blk):
+                ix = near[i:i + blk]
+                d = self._dist_edges(u[ix])
+                out[ix] = np.where(self.inside(lon[ix], lat[ix]), 0.0, d)
+        return out
+
+
+def check_rings(name: str, rings) -> str | None:
+    if not isinstance(rings, list) or len(rings) > MAX_RINGS:
+        return f"「{name}」範圍的環最多 {MAX_RINGS} 個"
+    total = 0
+    try:
+        for r in rings:
+            v = _ring_points(r)
+            if len(v) < 3:
+                return f"「{name}」範圍的每個環至少需要 3 個點"
+            total += len(v)
+            if any(not (math.isfinite(p[0]) and math.isfinite(p[1]) and -180 <= p[0] <= 180 and -90 <= p[1] <= 90) for p in v):
+                return f"「{name}」範圍的經緯度超出範圍"
+    except (TypeError, ValueError, IndexError):
+        return f"「{name}」範圍格式錯誤"
+    if total > MAX_RING_POINTS:
+        return f"「{name}」範圍共 {total} 個點，上限 {MAX_RING_POINTS}（請簡化）"
+    try:
+        pg = Poly(rings)
+    except ValueError:
+        return f"「{name}」範圍無效"
+    lons = np.concatenate([r[:, 0] for r in pg.ll])
+    if float(lons.max() - lons.min()) >= 180.0 or pg.cap_r > 1.4:
+        return f"「{name}」範圍太大（經度跨度需小於 180°、半徑小於約 80°）"
+    return None
+
 @dataclass
 class Target:
     name: str
@@ -58,11 +175,18 @@ class Target:
     alt_m: float = 0.0
     radius_km: float = 0.0
     note: str = ""
+    rings: list = field(default_factory=list)
     obs: tuple = field(init=False)
     unit: np.ndarray = field(init=False)
     r_rad: float = field(init=False)
+    poly: Any = field(init=False, default=None)
 
     def __post_init__(self):
+        if self.rings:
+            # 區域：觀測者（仰角、方位、日照）放在區域中心；半徑不用
+            self.poly = Poly(self.rings)
+            self.lat, self.lon = self.poly.center_ll
+            self.radius_km = 0.0
         la, lo = math.radians(self.lat), math.radians(self.lon)
         sl, cl, so, co = math.sin(la), math.cos(la), math.sin(lo), math.cos(lo)
         n = A_WGS84 / math.sqrt(1 - E2 * sl * sl)
@@ -118,12 +242,12 @@ def geo(s: dict[str, np.ndarray], tg: Target) -> dict[str, np.ndarray]:
     # 離天底角：衛星→地心 與 衛星→中心點 的夾角
     c = (s["xe"] * dx + s["ye"] * dy + s["ze"] * dz) / (n1 * np.maximum(rng, 1e-9))
     off = np.rad2deg(np.arccos(np.clip(c, -1, 1)))
-    lam = np.arccos(np.clip(s["u"] @ tg.unit, -1, 1))
+    lam = tg.poly.dist(s["u"], s["lon"], s["lat"]) if tg.poly is not None else np.arccos(np.clip(s["u"] @ tg.unit, -1, 1))
     return {"el": el, "az": az, "rng": rng, "off": off, "lam": lam, "alt": s["alt"], "lat": s["lat"], "lon": s["lon"], "ok": s["ok"]}
 
 
 def g_vis(g: dict[str, np.ndarray], tg: Target, mask: float) -> np.ndarray:
-    if tg.r_rad <= 0:
+    if tg.r_rad <= 0 and tg.poly is None:
         v = g["el"] - mask
     else:
         e = math.radians(mask)
@@ -133,7 +257,7 @@ def g_vis(g: dict[str, np.ndarray], tg: Target, mask: float) -> np.ndarray:
 
 
 def g_img(g: dict[str, np.ndarray], tg: Target, eta: float) -> np.ndarray:
-    if tg.r_rad <= 0:
+    if tg.r_rad <= 0 and tg.poly is None:
         v = np.where(g["el"] < 0, -90.0, eta - g["off"])
     else:
         lam_n = np.array([lam_eta(float(h), eta) for h in np.atleast_1d(g["alt"])])

@@ -121,9 +121,9 @@ hr{display:none}
 </div>
 </nav>
 <main>
-<h1 id="atrdc-satdashboard-v0138">ATRDC SatDashboard 操作手冊（v0.1.38）</h1>
+<h1 id="atrdc-satdashboard-v0139">ATRDC SatDashboard 操作手冊（v0.1.39）</h1>
 <blockquote>
-<p>適用版本：Rust 單機版 v0.1.38（2026-12-01）與線上網頁版。
+<p>適用版本：Rust 單機版 v0.1.39（2026-12-01）與線上網頁版。
 對象：第一次使用本系統的分析人員；不需要寫程式。</p>
 </blockquote>
 <hr />
@@ -173,6 +173,7 @@ hr{display:none}
       accounts.json                  帳號與密碼雜湊
       sat_custom.json                自訂名稱、群組、操作紀錄
       observations.json              觀測資料（地面 POI、觀測、軌道解、身分主張）；地面 POI 也是過頂預報的中心點
+      forecast_areas.json            過頂預報的自訂範圍（多邊形區域）
       spacetrack.json                Space-Track 帳號（明文，選用）
       custom_tiles.json              自訂圖磚服務（WMTS／XYZ）
       ephemeris\                     星歷重抓的覆蓋層
@@ -587,6 +588,15 @@ hr{display:none}
 <li>半徑 0＝只看中心點；半徑大於 0 時，衛星偵照範圍與該圓形區域有交集就算可偵照。</li>
 <li>「儲存為常用中心點（寫入地面 POI）」依名稱寫回：同名的 POI 更新座標、半徑與備註（保留原類型），新名稱新增為關注地點（單機版需編輯者以上）。寫入後到地球儀勾選「📍 地面 POI」圖層即可看到（圖層預設不勾選；地球儀已開啟時，切回該分頁會自動重新載入）。從表格刪掉的列不會刪除 POI，要刪除請到「觀測與身分驗證 → 地面 POI」。</li>
 <li>舊版存的常用中心點，在第一次開啟新版時自動轉成關注地點（同名的略過）。</li>
+<li><strong>自訂範圍（多邊形區域）</strong>：在「自訂範圍」卡片建立，勾選「使用」的範圍和中心點一起計算。判定方式與半徑相同：衛星的可見範圍（過頂）或偵照範圍（可偵照）與多邊形有交集就算；範圍可以有多塊，也可以挖洞。最高仰角、方位、日照以範圍中心計。建立方式有三種：<ul>
+<li><strong>✏ 在地圖上繪製</strong>：在 2D 地圖上左鍵逐點加入頂點，右鍵或「完成」結束（可「復原一點」「清除」），再輸入名稱。地圖上會顯示現有的範圍與中心點。</li>
+<li><strong>📂 匯入 GeoJSON／Shapefile</strong>：GeoJSON 選 <code>.geojson</code>／<code>.json</code>（Polygon、MultiPolygon）；Shapefile 一起選 <code>.shp</code>、<code>.dbf</code>、<code>.prj</code>（<code>.cpg</code> 選填，可正確讀取 Big5 中文名稱），或打包成 <code>.zip</code>。檔案內有多個圖徵時會列出清單供勾選，可「合併為一個區域」。座標須為 WGS84 經緯度；TWD97 等投影座標會提示先用 QGIS 轉換。</li>
+<li><strong>加入國界範圍</strong>：從清單選國家或地區（Natural Earth 1:110m，概略）；「臺灣」使用內建縣市界合併，含澎湖、金門、馬祖。</li>
+<li>範圍點數超過 3,000 點時自動簡化（伺服器上限 5,000 點、100 個環）；經度跨度需小於 180°。</li>
+<li>「儲存範圍清單」：單機版存在本機 <code>user_private\forecast_areas.json</code>（編輯者以上）；線上版存在瀏覽器。</li>
+<li>中心點加自訂範圍最多 30 個，名稱需各不相同。線上版大型範圍（例如上千點的縣市界）計算較慢。</li>
+</ul>
+</li>
 <li><strong>衛星</strong>：勾選群組（第六節），或另外輸入 NORAD 編號。線上版一次最多 300 顆。</li>
 <li><strong>時間與判定條件</strong>：</li>
 <li>開始時間與結束時間：各有日期與時間欄，時間為 <strong>24 小時制</strong>（輸入 <code>0830</code> 或 <code>8:30</code> 會自動補成 <code>08:30</code>），依所選時區解讀；開始日期空白＝現在。結束日期預設為 31 天後，期間最長 62 天，欄位旁即時顯示「共 N 天」。</li>
@@ -1181,6 +1191,11 @@ SmartScreen 擋下時按「其他資訊」→「仍要執行」。公司電腦�
 </tr>
 </thead>
 <tbody>
+<tr>
+<td>v0.1.39</td>
+<td>2026-12-01</td>
+<td>過頂預報新增自訂範圍（多邊形區域）：地圖手繪、匯入 GeoJSON／Shapefile（含 .zip、Big5 名稱）、國界與臺灣縣市界預設範圍；與中心點一起計算過頂與可偵照，可挖洞、多塊</td>
+</tr>
 <tr>
 <td>v0.1.38</td>
 <td>2026-12-01</td>

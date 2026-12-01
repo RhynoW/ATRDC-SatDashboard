@@ -57,6 +57,8 @@ def _check_site(s: dict) -> str | None:
         return f"「{name}」半徑需介於 0–3000 km"
     if not -500 <= alt <= 9000:
         return f"「{name}」高度需介於 −500–9000 m"
+    if s.get("rings"):
+        return fc.check_rings(name, s.get("rings"))
     return None
 
 
@@ -222,7 +224,8 @@ def _run(job: dict, sats: list[dict], sites: list[dict], p: dict, start: datetim
         span = p["days"] * 86400
         tz = timezone(timedelta(hours=p["tz_hours"]))
         targets = [fc.Target(name=str(s["name"]).strip(), lat=float(s["lat"]), lon=float(s["lon"]),
-                             alt_m=float(s.get("alt_m") or 0), radius_km=float(s.get("radius_km") or 0)) for s in sites]
+                             alt_m=float(s.get("alt_m") or 0), radius_km=float(s.get("radius_km") or 0),
+                             rings=s.get("rings") or []) for s in sites]
         job["stage"] = f"計算過頂（{len(sats)} 顆 × {len(targets)} 個中心點 × {p['days']:g} 天）"
         passes = []
         for sj in sats:

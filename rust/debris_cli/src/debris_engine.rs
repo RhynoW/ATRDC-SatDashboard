@@ -322,7 +322,8 @@ fn breakup_size(n_target: Option<usize>, collision: bool, m_ref: f64, cap: f64) 
 /// 抽 n 個尺寸 ≥ lc 的碎片。rescale = true 時把質量縮放到 m_total（預設；A/M 依面積重算），
 /// false 時保留 SBM 抽樣的質量與 A/M（驗證用，量化質量縮放對 A/M 與衰減的影響）。兩者都扣掉質量加權平均 Δv（動量守恆）
 #[allow(clippy::too_many_arguments)]
-fn sample_frags(rng: &mut Rng, n: usize, lc: f64, collision: bool, m_total: f64, l_max: f64, dv_k: f64, rescale: bool) -> Vec<Frag> {
+/// 回傳（碎片, 質量預算比＝縮放前抽樣總質量 ÷ m_total）。比值遠離 1 表示 Lmax 與冪律抽樣的質量預算不自洽（外部審查第二輪 2.3）。
+fn sample_frags(rng: &mut Rng, n: usize, lc: f64, collision: bool, m_total: f64, l_max: f64, dv_k: f64, rescale: bool) -> (Vec<Frag>, f64) {
     let b = if collision { 1.71 } else { 1.6 };
     let dv_k = if collision { dv_k } else { f64::INFINITY };
     let lmax = l_max.max(lc * 1.01);
@@ -348,6 +349,7 @@ fn sample_frags(rng: &mut Rng, n: usize, lc: f64, collision: bool, m_total: f64,
         .collect();
     // 質量守恆：縮放到總和 = 母體質量（A/M 跟著改，保持面積）；動量守恆：扣掉質量加權平均 Δv
     let ms: f64 = fr.iter().map(|f| f.mass).sum();
+    let budget = ms / m_total.max(1e-9);
     let m_sum = if rescale {
         let s = m_total / ms.max(1e-9);
         for f in fr.iter_mut() {
@@ -369,7 +371,7 @@ fn sample_frags(rng: &mut Rng, n: usize, lc: f64, collision: bool, m_total: f64,
             f.dv[k] -= p[k] / m_sum;
         }
     }
-    fr
+    (fr, budget)
 }
 
 // ── 物件 ────────────────────────────────────────────────────────────────
@@ -675,13 +677,15 @@ pub fn run(rq: &BreakupReq, years: f64, accel: f64, mass: f64, t0: DateTime<Utc>
 
     // 第一次解體
     let l_max = (mass / 100.0).cbrt().clamp(0.5, 10.0);
-    let fr = {
+    let (fr, budget0) = {
         let (lc, n) = breakup_size(Some(rq.n_frag), rq.collision, mass, 2000.0);
         sample_frags(&mut rng, n, lc, rq.collision, mass, l_max, dv_k, rescale)
     };
+    let budget_warn = |b: f64| !(0.5..=1.5).contains(&b);
+    let mut n_budget_warn = usize::from(budget_warn(budget0));
     let n0 = spawn(&mut objs, &mut frag_out, fr, pr, pv, 0.0, 1, &mut capped);
     events.push(json!({"t": 0.0, "kind": if rq.collision { "collision" } else { "explosion" }, "a": pname, "b": null,
-        "n_new": n0, "pos": pr, "catastrophic": true, "gen": 1}));
+        "n_new": n0, "pos": pr, "catastrophic": true, "gen": 1, "l_max": l_max, "mass_budget": [budget0], "mass_budget_warn": budget_warn(budget0)}));
     let parent_alt = norm(&pr) - R_EARTH_KM;
     let parent_el = El::from_rv(&pr, &pv, 0.0);   // 移除火箭體時比對軌道面用
 
@@ -878,7 +882,7 @@ pub fn run(rq: &BreakupReq, years: f64, accel: f64, mass: f64, t0: DateTime<Utc>
             // (碎片, 基準速度) 各部分：
             //  cm：完全解體以質心速度、非完全解體以目標速度，一次產生（v0.1.35 以前的作法，亂數序列相同）
             //  parent：撞擊物的碎片沿用撞擊物速度、目標（或其被打掉的部分）沿用目標速度；碎片數依質量比例分配，Lc 相同
-            let parts: Vec<(Vec<Frag>, V3)> = if !cat && ejecta == "none" {
+            let parts: Vec<((Vec<Frag>, f64), V3)> = if !cat && ejecta == "none" {
                 vec![]
             } else if frame_cm {
                 let vcm = if cat {
@@ -911,21 +915,27 @@ pub fn run(rq: &BreakupReq, years: f64, accel: f64, mass: f64, t0: DateTime<Utc>
             }
             let nm = |o: &Obj| o.name.clone().unwrap_or_else(|| format!("第 {} 代碎片", o.gen));
             let mut n_new = 0;
-            for (fr, v0) in parts {
+            let budgets: Vec<f64> = parts.iter().map(|((_, b), _)| *b).collect();
+            let warn = budgets.iter().any(|&b| budget_warn(b));
+            n_budget_warn += usize::from(warn);
+            for ((fr, _), v0) in parts {
                 n_new += spawn(&mut objs, &mut frag_out, fr, rb, v0, tc, gen, &mut capped);
             }
             n_coll += 1;
             let reason = if cat {
                 format!("EMR {emr:.0} J/g > 40：完全解體，兩者都毀")
             } else if ejecta == "none" {
-                format!("EMR {emr:.1} J/g ≤ 40：非完全解體；撞擊物毀、目標標記受損（拋出質量設定：不產生碎片）")
+                format!("EMR {emr:.1} J/g ≤ 40：非完全解體；撞擊物毀、目標標記受損（拋出質量設定：不產生碎片；目標受損程度未建模，不代表完全無損）")
+            } else if ejecta == "fraction" {
+                format!("EMR {emr:.1} J/g ≤ 40：非完全解體；撞擊物毀、目標被打掉 {m_ej:.2} kg（固定比例 {:.2}% 的目標質量，非 SBM 標準）", ejecta_frac * 100.0)
             } else {
                 format!("EMR {emr:.1} J/g ≤ 40：非完全解體；撞擊物毀、目標被打掉 {m_ej:.2} kg（拋出質量為教學假設，非 SBM 標準）")
             };
             events.push(json!({"t": tc, "kind": "collision", "a": nm(&objs[big]), "b": nm(&objs[small]),
                 "v_rel": vr, "emr": emr, "catastrophic": cat, "n_new": n_new, "pos": rb, "gen": gen,
                 "m_proj": ms, "m_target": mb, "m_eject": m_ej, "m_target_after": if cat { 0.0 } else { mb - m_ej },
-                "frame": if frame_cm { "cm" } else { "parent" }, "reason": reason}));
+                "frame": if frame_cm { "cm" } else { "parent" }, "reason": reason,
+                "damage_modeled": cat || ejecta != "none", "mass_budget": budgets, "mass_budget_warn": warn}));
         }
         // 阻力衰減與再入：碎片依 A/M，目錄物件依 TLE 的 B*（am = 0 者不衰減）；密度依時間步中點的 F10.7
         let t_end = t + dt;
@@ -976,6 +986,9 @@ pub fn run(rq: &BreakupReq, years: f64, accel: f64, mass: f64, t0: DateTime<Utc>
                "alt_km": (e.a - R_EARTH_KM).round()})
     }).collect();
     let elapsed = t_start.elapsed().as_secs_f64();
+    let model = json!({"frame": if frame_cm { "cm" } else { "parent" }, "dv_sigma_max": dv_k, "dv_truncated": dv_k < 5.0,
+                              "legacy_defaults": rq.dv_sigma_max.is_none(),
+                              "ejecta": ejecta, "ejecta_frac": ejecta_frac, "mass_rescale": rescale});
     Ok(json!({
         "t0": t0.to_rfc3339(),
         "parent": {"norad": if custom { Value::Null } else { json!(parent.norad) }, "name": pname, "alt_km": parent_alt, "mass_kg": mass, "custom": custom},
@@ -994,8 +1007,9 @@ pub fn run(rq: &BreakupReq, years: f64, accel: f64, mass: f64, t0: DateTime<Utc>
                     "pair_terms": n_pair_terms, "timed_out": timed_out,
                     "snaps": ks, "screen_km": screen_d, "dt_scale": dt_scale, "no_feedback": rq.no_feedback, "rng_keyed": rq.rng_keyed,
                     // 外部審查 8.2：本次使用的模型設定（介面以此標示信心標籤）
-                    "model": {"frame": if frame_cm { "cm" } else { "parent" }, "dv_sigma_max": dv_k, "dv_truncated": dv_k < 5.0,
-                              "ejecta": ejecta, "ejecta_frac": ejecta_frac, "mass_rescale": rescale}},
+                    "mass_budget_first": budget0, "mass_budget_warn_events": n_budget_warn,
+                    // legacy_defaults：未指定 dv_sigma_max，沿用 API 舊預設（截斷 1σ）；介面一律明確指定
+                    "model": model},
         "diag": if rq.diag {
             let mut v: Vec<(usize, f64)> = cat_g1.into_iter().collect();
             v.sort_by(|x, y| y.1.partial_cmp(&x.1).unwrap_or(std::cmp::Ordering::Equal));
@@ -1026,7 +1040,8 @@ mod tests {
         for rescale in [true, false] {
             let mut rng = Rng(7);
             let (lc, n) = breakup_size(None, true, 1460.0, 600.0);
-            let fr = sample_frags(&mut rng, n, lc, true, 560.0, 1.0, DV_SIGMA_MAX, rescale);
+            let (fr, budget) = sample_frags(&mut rng, n, lc, true, 560.0, 1.0, DV_SIGMA_MAX, rescale);
+            assert!(budget > 0.0 && budget.is_finite());
             assert_eq!(fr.len(), n);
             let m: f64 = fr.iter().map(|f| f.mass).sum();
             if rescale { assert!((m - 560.0).abs() < 1e-6, "{m}"); }
@@ -1038,7 +1053,7 @@ mod tests {
         }
         // 不縮放時 A/M 依 SBM 分布，縮放後（質量變大）A/M 變小
         let am = |rescale| { let mut r = Rng(7); let (lc, n) = breakup_size(None, true, 1460.0, 600.0);
-            let f = sample_frags(&mut r, n, lc, true, 1460.0, 1.0, DV_SIGMA_MAX, rescale);
+            let (f, _) = sample_frags(&mut r, n, lc, true, 1460.0, 1.0, DV_SIGMA_MAX, rescale);
             f.iter().map(|x| x.am.ln()).sum::<f64>() / f.len() as f64 };
         assert!(am(true) < am(false));
     }

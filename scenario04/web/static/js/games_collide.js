@@ -285,7 +285,7 @@
     h += "</table></div><div class='hint' style='white-space:normal'>點表格列可切換下方圖表。碰撞點緯度 " + g0.lat.toFixed(1) + "°（不能超過 A 的傾角）、軌道速度 " + g0.v.toFixed(2) + " km/s。" +
       "百分比以全部碎片為分母；「穿越」指近地點低於、遠地點高於該高度，這些碎片會反覆穿過該高度的衛星群。" +
       (w ? "碎片數超過 " + fmt(NMAX) + " 時抽樣計算，比例不受影響。" : "") +
-      (ns > 1 ? "比例欄為 " + ns + " 個種子的中位數，括號內為 5–95% 區間；近地點、遠地點與傾角欄、下方圖表與 3D 為第一個種子的樣本。" : "<b>單一種子樣本</b>：各角度之間的小差異可能只是抽樣雜訊，建議用 30 個種子比較。") +
+      (ns > 1 ? "比例欄為 " + ns + " 個種子（" + LAST[0].p.seed + "–" + (LAST[0].p.seed + ns - 1) + "，各接近角共用同一組）的中位數，括號內為 5–95% 區間；近地點、遠地點與傾角欄、下方圖表與 3D 為第一個種子的樣本。" : "<b>單一種子樣本</b>：各角度之間的小差異可能只是抽樣雜訊，建議用 30 個種子比較。") +
       "Δv：" + ($("cl-dvm").value === "inf" ? "SBM 原始" : "Cosmos 1408 校準（經驗修正）") + "；速度基準：" + ($("cl-frame").value === "cm" ? "共同質心（理想化）" : "各自母體") + "。計算 " + ms.toFixed(0) + " 毫秒。</div>";
     $("cl-res").innerHTML = h;
     $("cl-res").querySelectorAll("tr[data-cli]").forEach(function (tr) { tr.onclick = function () { $("cl-sel").value = tr.dataset.cli; $("cl-sel").dataset.theta = LAST[+tr.dataset.cli].p.theta; plots(); show3d(); }; });

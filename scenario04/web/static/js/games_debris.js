@@ -151,11 +151,14 @@
     tags.push(mo.dv_truncated ? T("Δv：Cosmos 1408 校準（截斷，經驗修正）") : T("Δv：SBM 原始"));
     tags.push(mo.frame === "cm" ? T("碎片速度：共同質心（理想化）") : T("碎片速度：各自母體"));
     tags.push(mo.ejecta === "none" ? T("非完全解體：不產生碎片") : mo.ejecta === "fraction" ? T("非完全解體：固定比例 {0}%（非 SBM 標準）", +(mo.ejecta_frac * 100).toFixed(2)) : T("非完全解體：教學假設（非 SBM 標準）"));
-    if (mo.mass_rescale === false) tags.push(T("質量不縮放（驗證用）"));
+    tags.push(mo.mass_rescale === false ? T("質量縮放：關（驗證用）") : T("質量縮放：開"));
+    if (mo.legacy_defaults) tags.push(T("API 舊預設（Δv 截斷）"));
     tags.push(T("單一種子樣本"));
     if (s.capped) tags.push(T("達碎片上限（連鎖被低估）"));
     if (s.timed_out) tags.push(T("逾時提早結束"));
     if (d.accel > 1) tags.push(T("碰撞誇張倍率 ×{0}", fmt(d.accel)));
+    if (s.mass_budget_first != null) rows.push([T("質量預算"), T("第一次解體抽樣總質量為母體的 {0} 倍", s.mass_budget_first.toFixed(2)) +
+      (s.mass_budget_warn_events ? T("；{0} 次解體的比值超出 0.5–1.5（Lmax 與冪律抽樣的質量預算不自洽，縮放幅度大）", fmt(s.mass_budget_warn_events)) : T("（各次解體都在 0.5–1.5 之間）"))]);
     rows.push([T("模型設定"), tags.map(function (x) { return "<span style='display:inline-block;border:1px solid var(--line);border-radius:4px;padding:0 5px;margin:1px 3px 1px 0'>" + x + "</span>"; }).join("")]);
     rows.push([T("計算"), T("{0} 秒（目錄 {1} 個物件）", d.elapsed_s.toFixed(1), fmt(d.n_catalog)) + (d.cached ? T("，<b>快取結果</b>（5 分鐘內相同參數）") : "")]);
     var valid = d.years > 1 ? "<div style='color:#d29922;margin:2px 0'>" + ((s.model || {}).dv_truncated ?

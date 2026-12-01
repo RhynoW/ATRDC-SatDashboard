@@ -87,26 +87,63 @@ def test_geostationary_flagged(monkeypatch):
     assert p["clipped_start"] and p["clipped_end"]
 
 
+def test_window_trim_matches_direct(patch_idx):
+    """以整 5 分鐘為起點的延長時窗截取，與直接以 ts 為起點計算的結果完全相同（步長整除 60 s 時）。"""
+    from datetime import timedelta
+    from scenario04.physics import skypass
+    bucket = datetime(2024, 1, 1, 0, 0, tzinfo=timezone.utc)
+    win = skypass.compute_sky_window(bucket, hours=6, step_sec=20, mask_deg=5, min_el=5, extra_sec=300)
+    for m in range(5):
+        ts = bucket + timedelta(minutes=m)
+        got = skypass.trim_sky_window(win, ts, hours=6, min_el=5, max_per_cat=25)
+        want = skypass.predict_taipei_sky_passes(ts, hours=6, step_sec=20, mask_deg=5, min_el=5)
+        assert got == want, f"ts+{m} 分鐘截取結果與直接計算不同"
+        assert want["passes"], "6 小時內應有過頂"
+
+
 def test_api_clamps_and_caches(monkeypatch):
+    from datetime import timedelta
+    from urllib.parse import quote
     from scenario04 import create_app
     from scenario04.api import passes as api
-    calls = []
+    calls, trims = [], []
 
-    def stub(ts, **kw):
-        calls.append(kw)
-        return {"timestamp": ts.isoformat(), "passes": [], "categories": {}, "hours": kw["hours"]}
-    monkeypatch.setattr(api, "predict_taipei_sky_passes", stub)
+    def stub(t0, **kw):
+        calls.append((t0, kw))
+        return {"t0": t0, "step_sec": kw["step_sec"], "mask_deg": kw["mask_deg"], "passes": []}
+    real_trim = api.trim_sky_window
+
+    def spy(win, ts, **kw):
+        trims.append(kw)
+        return real_trim(win, ts, **kw)
+    monkeypatch.setattr(api, "compute_sky_window", stub)
+    monkeypatch.setattr(api, "trim_sky_window", spy)
+    eff = {"step": None}           # None → 實際步長＝請求步長
+    monkeypatch.setattr(api, "effective_step_sec", lambda ts, h, s: eff["step"] or s)
     api._SKY_CACHE.clear()
     app = create_app()
     app.config["TESTING"] = True
+    now = datetime.now(timezone.utc).replace(second=0, microsecond=0)
+    bucket = now - timedelta(minutes=now.minute % 5)
+    q = lambda t: "/api/taipei_sky?ts=" + quote(t.isoformat())
     with app.test_client() as c:
-        r = c.get("/api/taipei_sky?hours=99&step_sec=1&min_el=200&max_per_cat=999")
+        r = c.get(q(bucket) + "&hours=99&step_sec=1&min_el=200&max_per_cat=999")
         assert r.status_code == 200
-        kw = calls[-1]
-        assert kw["hours"] == 6.0 and kw["step_sec"] == 10.0 and kw["min_el"] == 85.0 and kw["max_per_cat"] == 60
+        t0, kw = calls[-1]
+        assert kw["hours"] == 6.0 and kw["step_sec"] == 10.0 and kw["min_el"] == 85.0
+        assert kw["extra_sec"] == api._SKY_BUCKET_S and t0 == bucket
+        assert trims[-1]["max_per_cat"] == 60
         n = len(calls)
-        c.get("/api/taipei_sky?hours=99&step_sec=1&min_el=200&max_per_cat=999")
-        assert len(calls) == n, "相同參數與同一分鐘內應命中快取"
+        for m in (1, 4):      # 同一個 5 分鐘時段內、前端每分鐘換新 ts：只截取，不重算
+            r = c.get(q(bucket + timedelta(minutes=m)) + "&hours=99&step_sec=1&min_el=200&max_per_cat=999")
+            assert r.status_code == 200 and r.get_json()["timestamp"] == (bucket + timedelta(minutes=m)).isoformat()
+        assert len(calls) == n, "同一 5 分鐘時段內應命中快取"
+        c.get(q(bucket + timedelta(minutes=5)) + "&hours=99&step_sec=1&min_el=200&max_per_cat=999")
+        assert len(calls) == n + 1 and calls[-1][0] == bucket + timedelta(minutes=5), "下一時段應重算"
+        eff["step"] = 41.0         # 長時窗步長被放大且不整除 60 s：改以 ts 為起點，避免取樣點錯開
+        api._SKY_CACHE.clear()
+        c.get(q(bucket + timedelta(minutes=7)) + "&hours=99&step_sec=1&min_el=200&max_per_cat=999")
+        assert calls[-1][0] == bucket + timedelta(minutes=7)
 
 
 def test_taipei_page_has_sky_view_assets():

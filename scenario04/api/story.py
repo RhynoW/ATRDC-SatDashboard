@@ -11,6 +11,8 @@ from __future__ import annotations
 import json
 import logging
 import re
+import threading
+import time
 
 from flask import Blueprint, render_template, request
 
@@ -45,10 +47,41 @@ def _validate(d: dict, name: str) -> bool:
         return False
 
 
+# 故事清單快取：以各檔（含 schema.json）的修改時間＋大小為簽章，檔案沒變就不重讀、不重驗證。
+# 原本 /api/story/list 與 /api/story/<sid> 每次請求都讀入並 jsonschema 驗證全部故事檔（約 150 ms）。
+_stories_lock = threading.Lock()
+_stories_sig: tuple | None = None
+_stories_cache: list[dict] = []
+
+
+def _stories_signature() -> tuple:
+    sig: list = [str(STORIES_DIR)]
+    for p in sorted(STORIES_DIR.glob("*.json")):
+        try:
+            st = p.stat()
+            sig.append((p.name, st.st_mtime_ns, st.st_size))
+        except OSError:
+            continue
+    return tuple(sig)
+
+
 def _load_all() -> list[dict]:
-    out = []
+    """回傳已驗證的故事清單（唯讀共用，呼叫端不可修改內容）。"""
+    global _stories_sig, _stories_cache, _schema_cache
     if not STORIES_DIR.is_dir():
+        return []
+    sig = _stories_signature()
+    with _stories_lock:
+        if sig == _stories_sig:
+            return _stories_cache
+        _schema_cache = None             # schema.json 可能也改了
+        out = _read_all()
+        _stories_sig, _stories_cache = sig, out
         return out
+
+
+def _read_all() -> list[dict]:
+    out = []
     for p in sorted(STORIES_DIR.glob("*.json")):
         if p.name == "schema.json":
             continue
@@ -545,6 +578,14 @@ def provenance() -> dict:
     }
 
 
+# provenance() 每次跑 git 子行程並開 3 次 DuckDB 連線；內容（程式版本、資料齡）短時間內不變。
+_PROV_TTL_S = 300
+_prov_cache: tuple[float, dict] | None = None
+
+
 @bp.get("/api/story/provenance")
 def api_story_provenance():
-    return json_response(provenance(), max_age=300)
+    global _prov_cache
+    if _prov_cache is None or time.monotonic() - _prov_cache[0] >= _PROV_TTL_S:
+        _prov_cache = (time.monotonic(), provenance())
+    return json_response(_prov_cache[1], max_age=300)

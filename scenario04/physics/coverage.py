@@ -10,6 +10,7 @@ import numpy as np
 from sgp4.api import Satrec, jday
 
 from ..config import settings
+from ..ingestion import index as _index_mod
 from ..ingestion.index import get_index_for_time, get_sat_index
 from .coords import eci_to_elaz, eci_to_llh_batch, observer_ecef
 from .propagate import HAS_SATREC_ARRAY, sgp4_propagate_raw
@@ -72,11 +73,22 @@ def _load_overpass_cats() -> dict[str, dict]:
 OVERPASS_CATS: dict[str, dict] = dict(_load_overpass_cats())
 
 
+_CATS_VER = 0                         # 類別定義版本：熱重載時遞增，供各快取鍵使用
+
+
+def cats_version() -> int:
+    return _CATS_VER
+
+
 def reload_overpass_cats() -> list[str]:
     """熱重載類別定義（in-place 更新，既有引用不失效）；回傳類別 key 清單。"""
+    global _CATS_VER
     new = _load_overpass_cats()
-    OVERPASS_CATS.clear()
-    OVERPASS_CATS.update(new)
+    with _CAND_LOCK:
+        OVERPASS_CATS.clear()
+        OVERPASS_CATS.update(new)
+        _CATS_VER += 1
+        _CAND_CACHE.clear()
     return list(OVERPASS_CATS.keys())
 
 
@@ -87,7 +99,29 @@ TAIPEI_OBS = observer_ecef(settings.TAIPEI_LAT, settings.TAIPEI_LON, settings.TA
 _NON_SAT_TAGS = (" DEB", " R/B")      # 碎片與火箭體不計入衛星數量
 
 
+# 候選名單快取：現行索引＋同一版類別定義只分類一次。
+# 索引重建時 get_sat_index() 會換成新 dict，不會原地修改，故以 `is` 比對即可。
+# 歷史時刻索引（get_index_for_time）每次查詢都是新物件、不會重用，不快取。
+_CAND_LOCK = threading.Lock()
+_CAND_CACHE: list[tuple[dict, int, dict[str, list[int]]]] = []
+
+
 def get_overpass_candidates(idx: dict) -> dict[str, list[int]]:
+    """各過頂類別的候選 NORAD 清單（排除碎片／火箭體）；回傳複本，呼叫端可自由修改。"""
+    with _CAND_LOCK:
+        ver = _CATS_VER
+        for ref, v, res in _CAND_CACHE:
+            if ref is idx and v == ver:
+                return {c: list(n) for c, n in res.items()}
+    res = _classify_candidates(idx)
+    if idx is _index_mod._sat_index:
+        with _CAND_LOCK:
+            if ver == _CATS_VER:
+                _CAND_CACHE[:] = [(idx, ver, res)]
+    return {c: list(n) for c, n in res.items()}
+
+
+def _classify_candidates(idx: dict) -> dict[str, list[int]]:
     result: dict[str, list[int]] = {cat: [] for cat in OVERPASS_CATS}
     for nid, info in idx.items():
         name_up = info["name"].upper()

@@ -67,19 +67,33 @@ def predict_taipei_sky_passes(
     if ts.tzinfo is None:
         ts = ts.replace(tzinfo=timezone.utc)
     ts = ts.replace(second=0, microsecond=0)
+    win = compute_sky_window(ts, hours=hours, step_sec=step_sec, mask_deg=mask_deg, min_el=min_el)
+    return trim_sky_window(win, ts, hours=hours, min_el=min_el, max_per_cat=max_per_cat)
 
-    idx = get_index_for_time(ts)
+
+def compute_sky_window(
+    t0: datetime,
+    hours: float = 2.0,
+    step_sec: float = 20.0,
+    mask_deg: float = settings.MASK_DEG,
+    min_el: float = 10.0,
+    extra_sec: float = 0.0,
+) -> dict[str, Any]:
+    """傳播 t0 起 hours 小時＋extra_sec 秒的時窗，保留所有過頂（未取各類別前 N 筆、未四捨五入）。
+
+    供 API 以「整 5 分鐘」為起點快取：同一時段內的每分鐘請求只需 trim_sky_window() 截取，
+    不必重新傳播（前端每分鐘自動更新一次）。步長上限調整依「請求的 hours」計算，
+    使截取結果與直接以 ts 為起點計算者取樣步長相同。
+    """
+    if t0.tzinfo is None:
+        t0 = t0.replace(tzinfo=timezone.utc)
+    idx = get_index_for_time(t0)
     candidates = get_overpass_candidates(idx)
-    n_all = sum(len(v) for v in candidates.values())
-
-    step_sec = max(10.0, float(step_sec))
-    n_steps = int(hours * 3600 / step_sec) + 1
-    if n_all and n_all * n_steps > _MAX_EVALS:
-        step_sec = max(step_sec, np.ceil(hours * 3600 * n_all / _MAX_EVALS))
-        n_steps = int(hours * 3600 / step_sec) + 1
+    step_sec = _effective_step(candidates, hours, step_sec)
+    n_steps = int((hours * 3600 + extra_sec) / step_sec) + 1
 
     offs = np.arange(n_steps) * step_sec
-    times = [ts + timedelta(seconds=float(s)) for s in offs]
+    times = [t0 + timedelta(seconds=float(s)) for s in offs]
     jd_fr = np.array([jday(t.year, t.month, t.day, t.hour, t.minute,
                            t.second + t.microsecond * 1e-6) for t in times])
     jds = np.ascontiguousarray(jd_fr[:, 0])
@@ -96,7 +110,6 @@ def predict_taipei_sky_passes(
         nids = candidates.get(cat, [])
         if not nids or not HAS_SATREC_ARRAY:
             continue
-        cat_passes: list[dict[str, Any]] = []
         for c0 in range(0, len(nids), _CHUNK):
             chunk = nids[c0:c0 + _CHUNK]
             try:
@@ -120,54 +133,112 @@ def predict_taipei_sky_passes(
             sub_lat, sub_lon = _subpoint_deg(xe, ye, ze)
 
             for k in np.where((el >= mask_deg).any(axis=1))[0]:
+                nid = chunk[k]
+                name = idx[nid]["name"]
+                if any(tag in name.upper() for tag in _SKIP_NAME_TAGS):
+                    continue
                 for a, b in _runs(el[k] >= mask_deg):
-                    seg = el[k, a:b + 1]
-                    mx = int(np.argmax(seg))
-                    if seg[mx] < min_el:
+                    if float(el[k, a:b + 1].max()) < min_el:   # 整段都達不到，截取後更不可能
                         continue
-                    nid = chunk[k]
-                    name = idx[nid]["name"]
-                    if any(tag in name.upper() for tag in _SKIP_NAME_TAGS):
-                        continue
-                    track = [[int(offs[i]), round(float(az[k, i]), 1),
-                              round(float(el[k, i]), 1),
-                              round(float(sub_lat[k, i]), 2),
-                              round(float(sub_lon[k, i]), 2)] for i in range(a, b + 1)]
-                    stationary = bool(
-                        a == 0 and b == n_steps - 1
-                        and float(np.ptp(el[k, a:b + 1])) < _STATIONARY_DEG
-                        and min(float(np.ptp(az[k, a:b + 1])),
-                                360.0 - float(np.ptp(az[k, a:b + 1]))) < _STATIONARY_DEG)
-                    if stationary:
-                        track = [track[0], track[-1]]
-                    cat_passes.append({
-                        "norad_id": nid,
-                        "name": name,
-                        "cat": cat,
-                        "color": cfg["color"],
-                        "t_rise_utc": times[a].isoformat(),
-                        "t_max_utc": times[a + mx].isoformat(),
-                        "t_set_utc": times[b].isoformat(),
-                        "max_el_deg": round(float(seg[mx]), 1),
-                        "duration_s": int(offs[b] - offs[a]),
-                        "clipped_start": bool(a == 0),
-                        "clipped_end": bool(b == n_steps - 1),
-                        "stationary": stationary,
-                        "track": track,
+                    passes.append({
+                        "norad_id": nid, "name": name, "cat": cat, "color": cfg["color"],
+                        "off": offs[a:b + 1].copy(), "az": az[k, a:b + 1].copy(),
+                        "el": el[k, a:b + 1].copy(), "lat": sub_lat[k, a:b + 1].copy(),
+                        "lon": sub_lon[k, a:b + 1].copy(),
                     })
-        cat_passes.sort(key=lambda p: -p["max_el_deg"])
-        passes.extend(cat_passes[:max_per_cat])
+    return {"t0": t0, "step_sec": float(step_sec), "mask_deg": mask_deg, "passes": passes}
 
-    passes.sort(key=lambda p: p["t_rise_utc"])
+
+def _effective_step(candidates: dict[str, list[int]], hours: float, step_sec: float) -> float:
+    """衛星×時間點超過 _MAX_EVALS 時自動放大步長（依請求的 hours 計算）。"""
+    n_all = sum(len(v) for v in candidates.values())
+    step_sec = max(10.0, float(step_sec))
+    n_steps = int(hours * 3600 / step_sec) + 1
+    if n_all and n_all * n_steps > _MAX_EVALS:
+        step_sec = max(step_sec, float(np.ceil(hours * 3600 * n_all / _MAX_EVALS)))
+    return step_sec
+
+
+def effective_step_sec(t0: datetime, hours: float, step_sec: float) -> float:
+    """compute_sky_window() 實際採用的步長（候選名單已快取，成本低）；API 據以判斷能否共用時段快取。"""
+    if t0.tzinfo is None:
+        t0 = t0.replace(tzinfo=timezone.utc)
+    return _effective_step(get_overpass_candidates(get_index_for_time(t0)), hours, step_sec)
+
+
+def trim_sky_window(
+    win: dict[str, Any], ts: datetime, hours: float, min_el: float, max_per_cat: int,
+) -> dict[str, Any]:
+    """自 compute_sky_window() 的結果截取 [ts, ts+hours]，套用 min_el 與各類別前 max_per_cat 筆。"""
+    step = win["step_sec"]
+    delta = (ts - win["t0"]).total_seconds()
+    lo = delta
+    hi = delta + int(hours * 3600 / step) * step
+    eps = 1e-6
+    # 第一階段：只算各過頂截取後的最大仰角並排名（Starlink 一個時窗有上千筆，只有前 N 筆需要組軌跡）
+    ranked: dict[str, list[tuple]] = {c: [] for c in OVERPASS_CATS}
+    for p in win["passes"]:
+        off = p["off"]
+        if off[-1] < lo - eps or off[0] > hi + eps:
+            continue
+        a = int(np.searchsorted(off, lo - eps, side="left"))
+        b = int(np.searchsorted(off, hi + eps, side="right")) - 1
+        if b < a:
+            continue
+        el = p["el"][a:b + 1]
+        mx = int(np.argmax(el))
+        if el[mx] < min_el:
+            continue
+        ranked.setdefault(p["cat"], []).append((round(float(el[mx]), 1), p, a, b, mx))
+    by_cat: dict[str, list[dict[str, Any]]] = {}
+    for cat, items in ranked.items():
+        items.sort(key=lambda q: -q[0])          # 穩定排序：同仰角維持傳播順序（與直接計算相同）
+        by_cat[cat] = [_sky_pass_dict(p, a, b, mx, win, lo, hi, delta) for _, p, a, b, mx in items[:max_per_cat]]
+    passes: list[dict[str, Any]] = []
+    for cat_passes in by_cat.values():
+        passes.extend(cat_passes)
+    passes.sort(key=lambda q: q["t_rise_utc"])
     return {
         "timestamp": ts.isoformat(),
         "hours": hours,
-        "step_sec": step_sec,
-        "mask_deg": mask_deg,
+        "step_sec": step,
+        "mask_deg": win["mask_deg"],
         "min_el_deg": min_el,
         "observer": {"lat": settings.TAIPEI_LAT, "lon": settings.TAIPEI_LON,
                      "h_km": settings.TAIPEI_H_KM},
         "categories": {c: {"label": cfg["label"], "sublabel": cfg["sublabel"],
                            "color": cfg["color"]} for c, cfg in OVERPASS_CATS.items()},
         "passes": passes,
+    }
+
+
+def _sky_pass_dict(p: dict, a: int, b: int, mx: int, win: dict, lo: float, hi: float,
+                   delta: float) -> dict[str, Any]:
+    """單筆過頂截取 [a, b] 後的輸出格式（track 秒數相對於請求的 ts）。"""
+    step, eps, off, t0 = win["step_sec"], 1e-6, p["off"], win["t0"]
+    el, az = p["el"][a:b + 1], p["az"][a:b + 1]
+    clipped_start = bool(off[a] - lo < step - eps)     # 第一點即時窗第一個取樣點
+    clipped_end = bool(hi - off[b] < step - eps)       # 最後一點即時窗最後一個取樣點
+    track = [[int(off[i] - delta), round(float(p["az"][i]), 1), round(float(p["el"][i]), 1),
+              round(float(p["lat"][i]), 2), round(float(p["lon"][i]), 2)] for i in range(a, b + 1)]
+    stationary = bool(
+        clipped_start and clipped_end
+        and float(np.ptp(el)) < _STATIONARY_DEG
+        and min(float(np.ptp(az)), 360.0 - float(np.ptp(az))) < _STATIONARY_DEG)
+    if stationary:
+        track = [track[0], track[-1]]
+    return {
+        "norad_id": p["norad_id"],
+        "name": p["name"],
+        "cat": p["cat"],
+        "color": p["color"],
+        "t_rise_utc": (t0 + timedelta(seconds=float(off[a]))).isoformat(),
+        "t_max_utc": (t0 + timedelta(seconds=float(off[a + mx]))).isoformat(),
+        "t_set_utc": (t0 + timedelta(seconds=float(off[b]))).isoformat(),
+        "max_el_deg": round(float(el[mx]), 1),
+        "duration_s": int(off[b] - off[a]),
+        "clipped_start": clipped_start,
+        "clipped_end": clipped_end,
+        "stationary": stationary,
+        "track": track,
     }

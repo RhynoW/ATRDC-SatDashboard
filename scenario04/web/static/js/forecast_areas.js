@@ -5,6 +5,7 @@
   "use strict";
   var MAX_POINTS = 5000;          // 伺服器上限（每個區域的總點數）
   var TARGET_POINTS = 3000;       // 匯入時簡化到此點數以下（計算速度）
+  var MAX_RINGS = 100;            // 伺服器上限（每個區域的環數）
 
   // ── 幾何 ──
   function unit(lat, lon) {
@@ -47,9 +48,24 @@
     return pts.filter(function (_, i) { return keep[i]; });
   }
   // 簡化到 target 點以下；太小的環（簡化後不足 3 點）丟掉。回傳 {rings, tol}
+  // 平面近似面積（排序用）
+  function ringArea(r) {
+    var a = 0, cl = Math.cos((r[0] ? r[0][1] : 0) * Math.PI / 180);
+    for (var i = 0, n = r.length; i < n; i++) { var p = r[i], q = r[(i + 1) % n]; a += p[0] * q[1] - q[0] * p[1]; }
+    return Math.abs(a) * cl / 2;
+  }
+  // 環數超過上限時保留面積最大的 MAX_RINGS 個（例如國界的小島），維持原順序
+  function capRings(rs) {
+    if (rs.length <= MAX_RINGS) return rs;
+    var keep = rs.map(function (r, i) { return [ringArea(r), i]; }).sort(function (a, b) { return b[0] - a[0]; }).slice(0, MAX_RINGS)
+      .map(function (x) { return x[1]; }).sort(function (a, b) { return a - b; });
+    return keep.map(function (i) { return rs[i]; });
+  }
   function simplify(rings, target) {
     target = target || TARGET_POINTS;
-    var rs = rings.map(ringPts).filter(function (r) { return r.length >= 3; });
+    var rs0 = rings.map(ringPts).filter(function (r) { return r.length >= 3; });
+    var rs = capRings(rs0);
+    if (rs.length < rs0.length) { var r1 = simplify(rs, target); return { rings: r1.rings, tol: r1.tol || 1e-9 }; }
     if (countPts(rs) <= target) return { rings: rs, tol: 0 };
     for (var tol = 0.002; tol < 5; tol *= 1.6) {
       var out = rs.map(function (r) { var c = r.concat([r[0]]); var s = dp(c, tol); s.pop(); return s; }).filter(function (r) { return r.length >= 3; });
@@ -60,6 +76,7 @@
   function check(rings) {
     var n = countPts(rings), b = bbox(rings);
     if (!rings.length) return "沒有可用的多邊形";
+    if (rings.length > MAX_RINGS) return "環數 " + rings.length + " 超過上限 " + MAX_RINGS;
     if (n > MAX_POINTS) return "點數 " + n + " 超過上限 " + MAX_POINTS;
     var lons = [];
     rings.forEach(function (r) { r.forEach(function (p) { lons.push(p[0]); }); });
@@ -210,7 +227,9 @@
     });
   }
 
-  // ── 國界預設區域（/api/layers/borders，Natural Earth）──
+  // ── 國界預設區域（/api/layers/borders，Natural Earth 1:50m）──
+  // 縣市界合併成一個區域（偶奇規則：新北市內洞＋臺北市外環仍判在範圍內）
+  function mergeCounties(fc) { return fc ? [].concat.apply([], (fc.features || []).map(function (f) { return geomRings(f.geometry); })) : []; }
   var BORDERS = null;
   function borders() {
     if (BORDERS) return Promise.resolve(BORDERS);
@@ -218,16 +237,83 @@
       BORDERS = (j.features || []).map(function (f, i) {
         var p = f.properties || {};
         var label = (p.NAME_ZHT || p.NAME_ZH || p.NAME || ("國家 " + (i + 1))) + (p.NAME_EN || p.NAME ? "（" + (p.NAME_EN || p.NAME) + "）" : "");
-        return { name: String(p.NAME_ZHT || p.NAME_ZH || p.NAME || "").slice(0, 64), label: label, rings: geomRings(f.geometry) };
+        return { name: String(p.NAME_ZHT || p.NAME_ZH || p.NAME || "").slice(0, 64), label: label, rings: geomRings(f.geometry), note: "國界（Natural Earth 1:50m）" };
       }).filter(function (x) { return x.rings.length; }).sort(function (a, b) { return a.label.localeCompare(b.label, "zh-Hant"); });
-      // 臺灣：Natural Earth 1:110m 輪廓過於粗糙（地球儀國界圖層也已剔除），改用內建縣市界合併（含澎湖、金門、馬祖）
-      return fetch("/api/layers/user_geojson/Taiwan-admin-ploygon.geojson").then(function (r) { return r.ok ? r.json() : null; }).then(function (tw) {
-        var rings = tw ? [].concat.apply([], (tw.features || []).map(function (f) { return geomRings(f.geometry); })) : [];
-        if (rings.length) BORDERS.unshift({ name: "臺灣", label: "臺灣（含澎湖、金門、馬祖；縣市界合併）", rings: rings });
+      // 臺灣：Natural Earth 輪廓較粗（地球儀國界圖層也已剔除），改用內建縣市界合併
+      var get = function (f) { return fetch("/api/layers/user_geojson/" + f).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }); };
+      return Promise.all([get("Taiwan-admin-ploygon.geojson"), get("Taiwan-main-island-admin.geojson")]).then(function (a) {
+        var main = mergeCounties(a[1]), all = mergeCounties(a[0]);
+        if (main.length) BORDERS.unshift({ name: "臺灣本島", label: "臺灣本島（不含澎湖、金門、馬祖及其他離島；縣市界合併）", rings: main, note: "臺灣本島縣市界合併" });
+        if (all.length) BORDERS.unshift({ name: "臺灣", label: "臺灣（含澎湖、金門、馬祖；縣市界合併）", rings: all, note: "縣市界合併" });
         return BORDERS;
-      }).catch(function () { return BORDERS; });
+      });
     });
   }
+
+  // ── 座標文字（警戒區公告常用度分秒）──
+  // 支援：「22.5, 120.3」（緯度在前）、「22°30'15"N 120°15'30"E」、「N22 30 15 E120 15 30」、「北緯22度30分 東經120度15分」、
+  // 「223015N 1201530E」（緊湊 DDMMSS／DDDMMSS）；有 N/S/E/W 時依字母決定經緯，沒有時依序為緯度、經度。回傳 {lat, lon} 或 null
+  function parseCoord(text) {
+    var t = String(text || "").toUpperCase()
+      .replace(/北緯|北纬/g, " N ").replace(/南緯|南纬/g, " S ").replace(/東經|东经/g, " E ").replace(/西經|西经/g, " W ")
+      .replace(/(\d)\s*-\s*(?=\d)/g, "$1 ").replace(/[°º度′'’分″"”秒,，;；:：/]/g, " ");
+    var toks = t.match(/-?\d+(?:\.\d+)?|[NSEW]/g);
+    if (!toks) return null;
+    var comps = [], cur = null;
+    toks.forEach(function (k) {
+      if (/[NSEW]/.test(k)) {
+        if (cur && cur.nums.length && !cur.h && !cur.prefix) { cur.h = k; cur = null; }
+        else { cur = { nums: [], h: k, prefix: true }; comps.push(cur); }
+      } else {
+        if (!cur) { cur = { nums: [], h: null, prefix: false }; comps.push(cur); }
+        cur.nums.push(k);
+      }
+    });
+    // 沒有字母、全部數字在同一組：對半拆成緯度、經度
+    if (comps.length === 1 && !comps[0].h && comps[0].nums.length % 2 === 0 && comps[0].nums.length >= 2) {
+      var a = comps[0].nums, h = a.length / 2;
+      comps = [{ nums: a.slice(0, h), h: null }, { nums: a.slice(h), h: null }];
+    }
+    if (comps.length !== 2) return null;
+    function val(c, isLon) {
+      var n = c.nums;
+      if (!n.length || n.length > 3) return NaN;
+      if (n.length === 1) {
+        var ip = n[0].replace(/^-/, "").split(".")[0];
+        if (ip.length >= 4) {                       // 緊湊格式 DDMM(SS) / DDDMM(SS)
+          var dd = isLon ? 3 : 2;
+          if (ip.length !== dd + 2 && ip.length !== dd + 4) return NaN;
+          var frac = n[0].indexOf(".") >= 0 ? "." + n[0].split(".")[1] : "";
+          n = [ip.slice(0, dd), ip.slice(dd, dd + 2)].concat(ip.length === dd + 4 ? [ip.slice(dd + 2) + frac] : []);
+          if (n.length === 2) n[1] += frac;
+        }
+      }
+      var d = +n[0], m = n.length > 1 ? +n[1] : 0, sec = n.length > 2 ? +n[2] : 0;
+      if (m < 0 || m >= 60 || sec < 0 || sec >= 60) return NaN;
+      var neg = d < 0 || String(n[0]).charAt(0) === "-";
+      var v = Math.abs(d) + m / 60 + sec / 3600;
+      if (neg || c.h === "S" || c.h === "W") v = -v;
+      return v;
+    }
+    var latC, lonC;
+    if (comps[0].h && comps[1].h) {
+      latC = comps.filter(function (c) { return c.h === "N" || c.h === "S"; })[0];
+      lonC = comps.filter(function (c) { return c.h === "E" || c.h === "W"; })[0];
+      if (!latC || !lonC) return null;
+    } else if (/[EW]/.test(comps[0].h || "") || /[NS]/.test(comps[1].h || "")) { latC = comps[1]; lonC = comps[0]; }
+    else { latC = comps[0]; lonC = comps[1]; }
+    var lat = val(latC, false), lon = val(lonC, true);
+    if (!isFinite(lat) || !isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;
+    return { lat: +lat.toFixed(6), lon: +lon.toFixed(6) };
+  }
+  function fmtDMS(v, isLon) {
+    var h = isLon ? (v < 0 ? "W" : "E") : (v < 0 ? "S" : "N"), a = Math.abs(v);
+    var d = Math.floor(a), mf = (a - d) * 60, m = Math.floor(mf), sec = (mf - m) * 60;
+    if (+sec.toFixed(1) >= 60) { sec = 0; m += 1; }
+    if (m >= 60) { m = 0; d += 1; }
+    return d + "°" + (m < 10 ? "0" : "") + m + "′" + (sec < 10 ? "0" : "") + sec.toFixed(1) + "″" + h;
+  }
+  function fmtLL(lat, lon) { return lat.toFixed(5) + ", " + lon.toFixed(5) + "（" + fmtDMS(lat, false) + " " + fmtDMS(lon, true) + "）"; }
 
   // ── 地圖手繪（Cesium 2D；第一次使用時載入 Cesium）──
   function loadCesium() {
@@ -240,20 +326,38 @@
     window.CESIUM_BASE_URL = local; css(local + "Widgets/widgets.css");
     return js(local + "Cesium.js").catch(function () { window.CESIUM_BASE_URL = cdn; css(cdn + "Widgets/widgets.css"); return js(cdn + "Cesium.js"); });
   }
+  // 大頭針在同一頁面內保留（關掉手繪視窗再開仍在），方便先標角點、再分次圍成範圍
+  var PINS = [];
   // opts: { areas: [區域], points: [{name, lat, lon}], onDone: function (rings) }
   function drawMap(opts) {
     var ov = document.createElement("div");
     ov.style.cssText = "position:fixed;inset:0;z-index:1000;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center";
-    ov.innerHTML = '<div style="background:#161b22;border:1px solid #30363d;border-radius:8px;width:min(1100px,96vw);height:min(760px,92vh);display:flex;flex-direction:column;padding:10px;gap:8px">' +
+    var btn = "padding:3px 9px;border-radius:5px;border:1px solid #30363d;background:#21262d;color:#c9d1d9;cursor:pointer;font-size:12.5px";
+    ov.innerHTML = '<div style="background:#161b22;border:1px solid #30363d;border-radius:8px;width:min(1240px,97vw);height:min(800px,94vh);display:flex;flex-direction:column;padding:10px;gap:8px">' +
       '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;color:#c9d1d9;font-size:12.5px">' +
-      '<b style="color:#e6edf3">✏ 手繪範圍</b><span>左鍵逐點加入頂點；右鍵或「完成」結束。滾輪縮放、拖曳平移。</span><span style="flex:1"></span>' +
+      '<b style="color:#e6edf3">✏ 手繪範圍</b>' +
+      '<span style="display:inline-flex;border:1px solid #30363d;border-radius:6px;overflow:hidden">' +
+      '<button type="button" class="fa-m" data-m="pin" style="' + btn + ';border:0;border-radius:0">📍 大頭針</button>' +
+      '<button type="button" class="fa-m" data-m="draw" style="' + btn + ';border:0;border-radius:0">✏ 畫線</button></span>' +
+      '<span class="fa-hint" style="color:#8b949e"></span><span style="flex:1"></span>' +
       '<span class="fa-n" style="color:#8b949e"></span>' +
-      '<button type="button" class="fa-undo">復原一點</button><button type="button" class="fa-clear">清除</button>' +
+      '<button type="button" class="fa-undo">復原一點</button><button type="button" class="fa-clear">清除線段</button>' +
       '<button type="button" class="fa-ok pri">完成</button><button type="button" class="fa-cancel">取消</button></div>' +
-      '<div class="fa-map" style="flex:1;min-height:0;border-radius:6px;overflow:hidden;background:#0d1117;color:#8b949e;display:flex;align-items:center;justify-content:center">載入地圖中…</div></div>';
+      '<div style="flex:1;min-height:0;display:flex;gap:8px">' +
+      '<div style="flex:1;min-width:0;position:relative">' +
+      '<div class="fa-map" style="position:absolute;inset:0;border-radius:6px;overflow:hidden;background:#0d1117;color:#8b949e;display:flex;align-items:center;justify-content:center">載入地圖中…</div>' +
+      '<div class="fa-xy" style="position:absolute;left:8px;bottom:8px;z-index:2;background:rgba(13,17,23,.85);border:1px solid #30363d;border-radius:5px;padding:3px 8px;color:#e6edf3;font:12px/1.4 Consolas,monospace;pointer-events:none">游標：—</div></div>' +
+      '<div style="width:300px;flex-shrink:0;display:flex;flex-direction:column;gap:6px;color:#c9d1d9;font-size:12.5px;min-height:0">' +
+      '<b style="color:#e6edf3">📍 大頭針（角點）</b>' +
+      '<div style="display:flex;gap:4px"><input class="fa-pin-in" placeholder="例：22°30\'15&quot;N 120°15\'30&quot;E" style="flex:1;min-width:0"/>' +
+      '<button type="button" class="fa-pin-add">加入</button></div>' +
+      '<div class="fa-pin-msg" style="color:#8b949e;font-size:11.5px">可輸入十進位或度分秒；緯度在前。也可在「大頭針」模式直接點地圖。</div>' +
+      '<div class="fa-pins" style="flex:1;min-height:0;overflow:auto;border:1px solid #21262d;border-radius:6px;padding:4px"></div>' +
+      '<div style="display:flex;gap:4px;flex-wrap:wrap"><button type="button" class="fa-pin-poly pri">依大頭針順序圍成範圍</button>' +
+      '<button type="button" class="fa-pin-clear">清除大頭針</button></div></div></div></div>';
     document.body.appendChild(ov);
     var q = function (c) { return ov.querySelector(c); };
-    var pts = [], viewer = null, handler = null;
+    var pts = [], viewer = null, handler = null, mode = PINS.length ? "draw" : "pin";
     function close() { if (handler) handler.destroy(); if (viewer) viewer.destroy(); ov.remove(); }
     q(".fa-cancel").onclick = close;
     loadCesium().then(function () {
@@ -266,7 +370,7 @@
       });
       viewer.cesiumWidget.creditContainer.style.display = "none";
       viewer.screenSpaceEventHandler.removeInputAction(Cesium.ScreenSpaceEventType.LEFT_DOUBLE_CLICK);
-      var b0 = null;
+      var scene = viewer.scene, b0 = null;
       (opts.areas || []).forEach(function (a) {
         a.rings.forEach(function (r) {
           var flat = [].concat.apply([], r.map(function (p) { return [p[0], p[1]]; }));
@@ -279,38 +383,177 @@
         viewer.entities.add({ position: Cesium.Cartesian3.fromDegrees(p.lon, p.lat), point: { pixelSize: 7, color: Cesium.Color.CYAN },
           label: { text: p.name || "", font: "12px sans-serif", pixelOffset: new Cesium.Cartesian2(0, -14), fillColor: Cesium.Color.CYAN } });
       });
-      fetch("/api/layers/borders").then(function (r) { return r.json(); }).then(function (j) {
-        return Cesium.GeoJsonDataSource.load(j, { stroke: Cesium.Color.fromCssColorString("#8b949e"), fill: Cesium.Color.TRANSPARENT, strokeWidth: 1 });
-      }).then(function (ds) { viewer.dataSources.add(ds); }).catch(function () {});
+      // 國界（伺服器已剔除粗糙的臺灣輪廓）＋臺灣縣市界
+      ["/api/layers/borders", "/api/layers/user_geojson/Taiwan-admin-ploygon.geojson"].forEach(function (u) {
+        fetch(u).then(function (r) { if (!r.ok) throw new Error(u); return r.json(); }).then(function (j) {
+          return Cesium.GeoJsonDataSource.load(j, { stroke: Cesium.Color.fromCssColorString("#8b949e"), fill: Cesium.Color.TRANSPARENT, strokeWidth: 1 });
+        }).then(function (ds) { if (viewer && !viewer.isDestroyed()) { viewer.dataSources.add(ds); scene.requestRender(); } }).catch(function () {});
+      });
+      if (!b0 && PINS.length) b0 = bbox([PINS.map(function (p) { return [p.lon, p.lat]; })]);
       var view = b0 || [118, 20, 124, 27];
       viewer.camera.setView({ destination: Cesium.Rectangle.fromDegrees(view[0] - 2, view[1] - 2, view[2] + 2, view[3] + 2) });
-      var line = viewer.entities.add({ polyline: { positions: new Cesium.CallbackProperty(function () {
-        var f = [].concat.apply([], pts); return pts.length ? Cesium.Cartesian3.fromDegreesArray(f.concat(pts.length > 2 ? pts[0] : [])) : [];
+
+      // 頂點：[經度, 緯度]，或 {pin: 大頭針}（吸附在大頭針上，移動大頭針時一起移動）
+      function vtx() { return pts.map(function (v) { return v.pin ? [v.pin.lon, v.pin.lat] : v; }); }
+      viewer.entities.add({ polyline: { positions: new Cesium.CallbackProperty(function () {
+        var p = vtx(), f = [].concat.apply([], p); return p.length ? Cesium.Cartesian3.fromDegreesArray(f.concat(p.length > 2 ? p[0] : [])) : [];
       }, false), width: 2, material: Cesium.Color.YELLOW } });
-      var dots = viewer.entities.add({ polygon: { hierarchy: new Cesium.CallbackProperty(function () {
-        return new Cesium.PolygonHierarchy(pts.length > 2 ? Cesium.Cartesian3.fromDegreesArray([].concat.apply([], pts)) : []);
+      viewer.entities.add({ polygon: { hierarchy: new Cesium.CallbackProperty(function () {
+        var p = vtx(); return new Cesium.PolygonHierarchy(p.length > 2 ? Cesium.Cartesian3.fromDegreesArray([].concat.apply([], p)) : []);
       }, false), material: Cesium.Color.YELLOW.withAlpha(0.2) } });
-      void line; void dots;
-      function upd() { q(".fa-n").textContent = pts.length + " 個頂點"; viewer.scene.requestRender(); }
-      handler = new Cesium.ScreenSpaceEventHandler(viewer.scene.canvas);
-      handler.setInputAction(function (e) {
-        var c = viewer.camera.pickEllipsoid(e.position, viewer.scene.globe.ellipsoid);
-        if (!c) return;
+
+      // 大頭針
+      var pinBuilder = new Cesium.PinBuilder(), PIN_COLOR = Cesium.Color.fromCssColorString("#f85149");
+      function pinEntity(p) {
+        p.ent = viewer.entities.add({
+          position: new Cesium.CallbackProperty(function () { return Cesium.Cartesian3.fromDegrees(p.lon, p.lat); }, false),
+          billboard: { image: pinBuilder.fromColor(PIN_COLOR, 34).toDataURL(), verticalOrigin: Cesium.VerticalOrigin.BOTTOM },
+          label: { text: new Cesium.CallbackProperty(function () { return "P" + (PINS.indexOf(p) + 1); }, false), font: "bold 12px sans-serif",
+            fillColor: Cesium.Color.WHITE, outlineColor: Cesium.Color.BLACK, outlineWidth: 3, style: Cesium.LabelStyle.FILL_AND_OUTLINE,
+            verticalOrigin: Cesium.VerticalOrigin.BOTTOM, pixelOffset: new Cesium.Cartesian2(0, -36) },
+        });
+      }
+      PINS.forEach(pinEntity);
+      function addPin(lat, lon) { var p = { lat: +lat.toFixed(6), lon: +lon.toFixed(6) }; PINS.push(p); pinEntity(p); upd(); return p; }
+      function removePin(p) {
+        pts = pts.map(function (v) { return v.pin === p ? [p.lon, p.lat] : v; });   // 已用到的頂點保留原座標
+        viewer.entities.remove(p.ent); PINS.splice(PINS.indexOf(p), 1); upd();
+      }
+      var toWin = (Cesium.SceneTransforms.worldToWindowCoordinates || Cesium.SceneTransforms.wgs84ToWindowCoordinates).bind(Cesium.SceneTransforms);
+      function pinWin(p) { return toWin(scene, Cesium.Cartesian3.fromDegrees(p.lon, p.lat)); }
+      // 游標下的大頭針：尖端在座標點、圖示往上約 34 px；以「到圖示中軸線段」的距離取最近者（重疊時不會選錯）
+      function pinAt(pos) {
+        var best = null, bd = 1e9;
+        PINS.forEach(function (p) {
+          var w = pinWin(p);
+          if (!w) return;
+          var dx = pos.x - w.x, dy = pos.y - w.y, ey = Math.max(-26, Math.min(0, dy));
+          var d = Math.hypot(dx, dy - ey);
+          if (d < bd) { bd = d; best = p; }
+        });
+        return bd <= 12 ? best : null;
+      }
+      function ll(pos) {
+        var c = viewer.camera.pickEllipsoid(pos, scene.globe.ellipsoid);
+        if (!c) return null;
         var g = Cesium.Cartographic.fromCartesian(c);
-        pts.push([+Cesium.Math.toDegrees(g.longitude).toFixed(5), +Cesium.Math.toDegrees(g.latitude).toFixed(5)]); upd();
+        return { lat: Cesium.Math.toDegrees(g.latitude), lon: Cesium.Math.toDegrees(g.longitude) };
+      }
+
+      function renderPins() {
+        var box = q(".fa-pins");
+        if (!PINS.length) { box.innerHTML = '<div style="color:#8b949e;padding:4px">尚無大頭針</div>'; return; }
+        box.innerHTML = PINS.map(function (p, i) {
+          return '<div style="display:flex;gap:4px;align-items:center;margin:2px 0"><b style="width:26px;color:#f85149">P' + (i + 1) + "</b>" +
+            '<input class="fa-pe" data-i="' + i + '" value="' + p.lat.toFixed(6) + ", " + p.lon.toFixed(6) + '" title="' + fmtDMS(p.lat, false) + " " + fmtDMS(p.lon, true) +
+            '" style="flex:1;min-width:0;font:12px Consolas,monospace"/>' +
+            '<button type="button" class="fa-pg" data-i="' + i + '" title="地圖移到此點">◎</button>' +
+            '<button type="button" class="fa-px" data-i="' + i + '" title="刪除">✕</button></div>';
+        }).join("");
+        box.querySelectorAll(".fa-pe").forEach(function (inp) {
+          inp.onchange = function () {
+            var p = PINS[+inp.dataset.i], c = parseCoord(inp.value);
+            if (!c) { q(".fa-pin-msg").textContent = "看不懂這個座標：" + inp.value; inp.value = p.lat.toFixed(6) + ", " + p.lon.toFixed(6); return; }
+            p.lat = c.lat; p.lon = c.lon; upd();
+          };
+        });
+        box.querySelectorAll(".fa-px").forEach(function (b) { b.onclick = function () { removePin(PINS[+b.dataset.i]); }; });
+        box.querySelectorAll(".fa-pg").forEach(function (b) {
+          b.onclick = function () { var p = PINS[+b.dataset.i]; viewer.camera.setView({ destination: Cesium.Cartesian3.fromDegrees(p.lon, p.lat, viewer.camera.positionCartographic.height) }); };
+        });
+      }
+      function setMode(m) {
+        mode = m;
+        ov.querySelectorAll(".fa-m").forEach(function (b) { var on = b.dataset.m === m; b.style.background = on ? "#1f6feb" : "#21262d"; b.style.color = on ? "#fff" : "#c9d1d9"; });
+        q(".fa-hint").textContent = m === "pin"
+          ? "左鍵釘大頭針；拖曳大頭針可移動；右鍵大頭針刪除。"
+          : "左鍵逐點加頂點（點大頭針即吸附該角點）；右鍵或「完成」結束。";
+      }
+      function upd() {
+        var nPin = pts.filter(function (v) { return v.pin; }).length;
+        q(".fa-n").textContent = pts.length + " 個頂點" + (nPin ? "（" + nPin + " 個在大頭針上）" : "") + "・" + PINS.length + " 支大頭針";
+        renderPins(); scene.requestRender();
+      }
+
+      // 滑鼠事件：移動顯示經緯度；按住大頭針拖曳移動；點擊依模式釘針或加頂點
+      handler = new Cesium.ScreenSpaceEventHandler(scene.canvas);
+      var drag = null;   // {pin, x, y, moved}
+      handler.setInputAction(function (e) {
+        var p = pinAt(e.position);
+        if (p) {
+          var w = pinWin(p);   // 記住抓取點與尖端的偏移，拖曳時尖端不會跳到游標上
+          drag = { pin: p, x: e.position.x, y: e.position.y, ox: e.position.x - w.x, oy: e.position.y - w.y, moved: false };
+          scene.screenSpaceCameraController.enableInputs = false;
+        }
+      }, Cesium.ScreenSpaceEventType.LEFT_DOWN);
+      handler.setInputAction(function (e) {
+        var c = ll(e.endPosition);
+        q(".fa-xy").textContent = c ? "游標：" + fmtLL(c.lat, c.lon) : "游標：—";
+        if (drag) {
+          if (!drag.moved && Math.hypot(e.endPosition.x - drag.x, e.endPosition.y - drag.y) < 4) return;
+          var t = ll(new Cesium.Cartesian2(e.endPosition.x - drag.ox, e.endPosition.y - drag.oy));
+          if (t) { drag.moved = true; drag.pin.lat = +t.lat.toFixed(6); drag.pin.lon = +t.lon.toFixed(6); scene.requestRender(); }
+          q(".fa-xy").textContent = "P" + (PINS.indexOf(drag.pin) + 1) + "：" + fmtLL(drag.pin.lat, drag.pin.lon);
+        }
+        scene.canvas.style.cursor = drag && drag.moved ? "grabbing" : (pinAt(e.endPosition) ? "grab" : (mode === "pin" ? "crosshair" : "default"));
+      }, Cesium.ScreenSpaceEventType.MOUSE_MOVE);
+      var skipClick = false;
+      handler.setInputAction(function () {
+        if (drag) { skipClick = drag.moved; if (drag.moved) upd(); drag = null; }
+        scene.screenSpaceCameraController.enableInputs = true;
+      }, Cesium.ScreenSpaceEventType.LEFT_UP);
+      handler.setInputAction(function (e) {
+        if (skipClick) { skipClick = false; return; }
+        var hit = pinAt(e.position);
+        if (mode === "pin") {
+          if (hit) return;
+          var c = ll(e.position); if (c) addPin(c.lat, c.lon);
+          return;
+        }
+        if (hit) { pts.push({ pin: hit }); upd(); return; }
+        var c2 = ll(e.position);
+        if (c2) { pts.push([+c2.lon.toFixed(5), +c2.lat.toFixed(5)]); upd(); }
       }, Cesium.ScreenSpaceEventType.LEFT_CLICK);
-      handler.setInputAction(function () { finish(); }, Cesium.ScreenSpaceEventType.RIGHT_CLICK);
+      handler.setInputAction(function (e) {
+        var hit = pinAt(e.position);
+        if (mode === "pin") { if (hit) removePin(hit); return; }
+        finish();
+      }, Cesium.ScreenSpaceEventType.RIGHT_CLICK);
+
+      ov.querySelectorAll(".fa-m").forEach(function (b) { b.onclick = function () { setMode(b.dataset.m); }; });
       q(".fa-undo").onclick = function () { pts.pop(); upd(); };
       q(".fa-clear").onclick = function () { pts = []; upd(); };
+      function addTyped() {
+        var inp = q(".fa-pin-in"), c = parseCoord(inp.value);
+        if (!c) { q(".fa-pin-msg").textContent = "看不懂這個座標，請用「緯度, 經度」或度分秒（例：22°30′15″N 120°15′30″E）"; return; }
+        addPin(c.lat, c.lon); inp.value = "";
+        q(".fa-pin-msg").textContent = "已加入 P" + PINS.length + "：" + fmtLL(c.lat, c.lon);
+        var r = viewer.camera.computeViewRectangle();
+        if (r && !Cesium.Rectangle.contains(r, Cesium.Cartographic.fromDegrees(c.lon, c.lat))) {
+          viewer.camera.setView({ destination: Cesium.Cartesian3.fromDegrees(c.lon, c.lat, viewer.camera.positionCartographic.height) });
+        }
+      }
+      q(".fa-pin-add").onclick = addTyped;
+      q(".fa-pin-in").onkeydown = function (e) { if (e.key === "Enter") addTyped(); };
+      q(".fa-pin-poly").onclick = function () {
+        if (PINS.length < 3) { q(".fa-pin-msg").textContent = "至少需要 3 支大頭針"; return; }
+        pts = PINS.map(function (p) { return { pin: p }; }); setMode("draw"); upd();
+        q(".fa-pin-msg").textContent = "已依 P1→P" + PINS.length + " 圍成範圍；可拖曳大頭針微調，按「完成」加入。";
+      };
+      q(".fa-pin-clear").onclick = function () {
+        if (PINS.length && !confirm("清除全部 " + PINS.length + " 支大頭針？")) return;
+        PINS.slice().forEach(removePin);
+      };
       function finish() {
-        if (pts.length < 3) { alert("至少需要 3 個頂點"); return; }
-        var rings = [pts.slice()], e = check(rings);
+        var p = vtx();
+        if (p.length < 3) { alert("至少需要 3 個頂點"); return; }
+        var rings = [p.map(function (x) { return [+x[0].toFixed(6), +x[1].toFixed(6)]; })], e = check(rings);
         if (e) { alert(e); return; }
         close(); opts.onDone(rings);
       }
       q(".fa-ok").onclick = finish;
-      upd();
-    }).catch(function () { q(".fa-map").textContent = "地圖載入失敗（Cesium）"; });
+      setMode(mode); upd();
+    }).catch(function (err) { console.error(err); q(".fa-map").textContent = "地圖載入失敗（Cesium）"; });
   }
 
 
@@ -398,7 +641,7 @@
       var i = $("country-sel").value;
       if (i === "") { msg("請先選國家／地區"); return; }
       var c = BORDERS[+i];
-      if (add(c.name || c.label, c.rings, "國界（Natural Earth 1:110m，概略）") !== false) msg("已加入「" + LIST[LIST.length - 1].name + "」" + hint(), true);
+      if (add(c.name || c.label, c.rings, c.note) !== false) msg("已加入「" + LIST[LIST.length - 1].name + "」" + hint(), true);
     }
     function draw() {
       drawMap({ areas: LIST, points: getSites(), onDone: function (rings) {
@@ -428,5 +671,6 @@
   }
 
   window.ForecastAreas = { parseGeoJSON: parseGeoJSON, parseShapefile: parseShapefile, simplify: simplify, center: center, check: check,
-    countPts: countPts, bbox: bbox, borders: borders, drawMap: drawMap, ui: ui, MAX_POINTS: MAX_POINTS };
+    countPts: countPts, bbox: bbox, borders: borders, drawMap: drawMap, ui: ui, MAX_POINTS: MAX_POINTS,
+    parseCoord: parseCoord, fmtDMS: fmtDMS, mergeCounties: mergeCounties };
 })();

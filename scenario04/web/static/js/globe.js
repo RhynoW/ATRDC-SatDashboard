@@ -324,7 +324,8 @@ const userGeoLayers={};   // name -> {ds, color}
 const USER_GEO_COLORS=['#FFD600','#FF8A65','#4FC3F7','#69F0AE','#B388FF','#F48FB1','#80DEEA'];
 
 const USER_GEO_LABELS=[
-  [/taiwan-admin/i,        '台灣行政區界（精細）'],
+  [/taiwan-main-island/i,  '台灣本島行政區界'],
+  [/taiwan-admin/i,        '台灣行政區界（含澎湖、金門、馬祖）'],
   [/submarine|cable/i,     '海底電纜'],
   [/airport|openflights/i, '全球機場'],
 ];
@@ -424,7 +425,7 @@ async function loadUserGeojsonLayers(){
       +(f.error?(' · '+f.error):'')+(heavy?' · 大型圖層，勾選後載入':'');
     label.appendChild(cb); label.appendChild(dot); label.appendChild(txt);
     bar.appendChild(label);
-    const skipAuto=/submarine|cable/i.test(f.name);  // 海底電纜預設不自動載入
+    const skipAuto=/submarine|cable|taiwan-main-island/i.test(f.name);  // 海底電纜、本島行政界（與完整版重疊）預設不自動載入
     if(!f.error&&!heavy&&!skipAuto){ cb.checked=true; toggleUserGeo(f.name,cb); }
   });
 }

@@ -85,8 +85,9 @@ td.num{font-variant-numeric:tabular-nums;text-align:right}
     <div class="card">
       <h2>時間與判定條件</h2>
       <div class="kv">
-        <label>開始時間</label><div><input type="datetime-local" id="start"/> <span class="muted">（依下方時區；空白＝現在）</span></div>
-        <label>預報天數</label><div><input type="number" id="days" min="1" max="62" value="31"/> <span class="muted">最多 62 天</span></div>
+        <label>開始時間</label><div><input type="date" id="start-d"/> <input id="start-t" class="hhmm" placeholder="HH:MM" maxlength="5" inputmode="numeric" style="width:64px"/> <span class="muted">（日期空白＝現在）</span></div>
+        <label>結束時間</label><div><input type="date" id="end-d"/> <input id="end-t" class="hhmm" placeholder="HH:MM" maxlength="5" inputmode="numeric" style="width:64px" value="00:00"/> <span id="span-info" class="muted"></span></div>
+        <label></label><div class="muted">時間為 24 小時制（例：08:00、23:30），依下方時區；期間最長 62 天。</div>
         <label>時區（CSV 顯示）</label><div><select id="tz"><option value="8">UTC+8（台灣）</option><option value="0">UTC</option><option value="9">UTC+9</option><option value="7">UTC+7</option></select></div>
         <label>仰角門檻（°）</label><div><input type="number" id="mask" min="-5" max="89" step="1" value="10"/> <span class="muted">中心點看衛星的最低仰角</span></div>
         <label>偵照角度（°）</label><div><input type="number" id="look" min="1" max="70" step="0.5" value="30"/>

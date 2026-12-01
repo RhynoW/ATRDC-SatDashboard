@@ -58,7 +58,9 @@
       var nm = c ? '<span class="cust" title="自訂名稱（' + esc(fmtT(c.at)) + '）">✎ ' + esc(c.name) + '</span>' + (c.status && c.status !== 'manual' ? ' <span class="muted">[' + esc(c.status) + (c.confidence ? '/' + esc(c.confidence) : '') + ']</span>' : '') : esc(r.name);
       nm += stBadge(r);
       if (c && c.note) nm += '<div class="muted">' + esc(c.note) + '</div>';
-      var grp = S.groupsOf(r.norad_id).map(function (g) { return '<span class="tag">' + esc(g) + '</span>'; }).join('');
+      var grp = S.data().groups.filter(function (g) { return g.members.indexOf(r.norad_id) >= 0; }).map(function (g) {
+        return '<span class="tag">' + esc(S.path(g.id)) + '<button class="tag-x" title="從此群組移除" onclick="SA.rmFromGroup(' + r.norad_id + ',\'' + esc(g.id) + '\')">✕</button></span>';
+      }).sort().join('');
       return '<tr id="r-' + r.norad_id + '"><td class="num">' + r.norad_id + '</td><td>' + nm + '</td><td>' + esc((c && c.orig) || r.name || '—') +
         (r.in_catalog ? '' : ' <span class="muted">（不在目前目錄）</span>') + '</td><td>' + esc(r.intl_code || '—') + '</td><td class="num">' + esc(fmtT(r.tle_epoch)) +
         '</td><td>' + esc(r.country || '—') + '／' + esc(r.purpose || '—') + '</td><td>' + grp + '</td><td style="white-space:nowrap">' +
@@ -247,7 +249,7 @@
       $('gd-mem').innerHTML = g.members.map(function (n) {
         var r = miss[n] || { norad_id: n, name: '', in_catalog: false }, c = S.data().names[n];
         return '<tr><td><input type="checkbox" class="mchk" value="' + n + '"/></td><td class="num">' + n + '</td><td>' + (c ? '<span class="cust">✎ ' + esc(c.name) + '</span>' : esc(r.name || '—')) +
-          '</td><td>' + esc((c && c.orig) || r.name || '—') + '</td><td>' + esc(r.intl_code || '—') + '</td><td class="num">' + esc(fmtT(r.tle_epoch)) + '</td><td>' + esc(r.country || '—') +
+          (c && c.note ? '<div class="muted">' + esc(c.note) + '</div>' : '') + '</td><td>' + esc((c && c.orig) || r.name || '—') + '</td><td>' + esc(r.intl_code || '—') + '</td><td class="num">' + esc(fmtT(r.tle_epoch)) + '</td><td>' + esc(r.country || '—') +
           '</td><td>' + stBadge(r) + (r.in_catalog ? '' : ' <span class="muted">不在目前目錄</span>') + '</td></tr>';
       }).join('') || '<tr><td colspan="8" class="muted">本層尚無衛星' + (total ? '（成員在子群組）' : '') + '</td></tr>';
     });
@@ -261,6 +263,13 @@
       '</select> <button class="pri" id="agb-' + n + '">加入</button> <button id="agc-' + n + '">取消</button>';
     $('agc-' + n).onclick = relookup;
     $('agb-' + n).onclick = function () { S.addMembers($('ag-' + n).value, [n]); relookup(); };
+  }
+
+  // 查詢結果的群組標籤 ✕：從該群組移除
+  function rmFromGroup(n, gid) {
+    if (!S.group(gid)) return;
+    if (!confirm('把 ' + n + ' 從群組「' + S.path(gid) + '」移除？')) return;
+    S.removeMembers(gid, [n]); relookup();
   }
 
   // ── 衛星失能 ──
@@ -428,7 +437,7 @@
   ['ch-kind', 'ch-mine'].forEach(function (id) { $(id).addEventListener('change', renderChanges); });
   $('ch-days').addEventListener('change', loadChanges);
   $('ch-q').addEventListener('keydown', function (e) { if (e.key === 'Enter') renderChanges(); });
-  window.SA = { loadChanges: loadChanges, changesCsv: changesCsv, chSuggest: chSuggest, loadSuggest: loadSuggest, sgCheck: sgCheck, applySuggest: applySuggest, lookup: lookup, rename: rename, unrename: unrename, loadDup: loadDup, loadNamed: loadNamed, newGroup: newGroup, addToGroup: addToGroup,
+  window.SA = { rmFromGroup: rmFromGroup, loadChanges: loadChanges, changesCsv: changesCsv, chSuggest: chSuggest, loadSuggest: loadSuggest, sgCheck: sgCheck, applySuggest: applySuggest, lookup: lookup, rename: rename, unrename: unrename, loadDup: loadDup, loadNamed: loadNamed, newGroup: newGroup, addToGroup: addToGroup,
     loadDecay: loadDecay, decayCsv: decayCsv, loadRecent: loadRecent, refresh: refresh, importCsv: importCsv, exportCsv: exportCsv,
     exportJson: exportJson, importJson: importJson, clearAll: clearAll };
   var t = new URLSearchParams(location.search).get('tab');

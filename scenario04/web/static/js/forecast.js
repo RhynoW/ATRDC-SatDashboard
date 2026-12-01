@@ -46,7 +46,7 @@
     var s = sites();
     if (s.some(function (x) { return !x.name || isNaN(x.lat) || isNaN(x.lon); })) { msg('site-msg', '每個中心點都需要名稱與經緯度'); return; }
     upsertPois(s).then(function (r) {
-      msg('site-msg', '已寫入地面 POI（本瀏覽器）：更新 ' + r.updated + ' 個、新增 ' + r.added + ' 個' + (r.errors.length ? '；失敗：' + r.errors.join('；') : ''), !r.errors.length);
+      msg('site-msg', '已寫入地面 POI（本瀏覽器）：更新 ' + r.updated + ' 個、新增 ' + r.added + ' 個' + (r.errors.length ? '；失敗：' + r.errors.join('；') : '。在地球儀勾選「📍 地面 POI」圖層即可看到（地球儀已開啟時，切回該分頁會自動更新）'), !r.errors.length);
       return loadPois();
     });
   }
@@ -219,6 +219,51 @@
     var o = {}; ATTRS.forEach(function (a) { o[a.norad] = { owner: a.owner || '', resolution: a.resolution || '' }; }); return o;
   }
 
+  // ── 預報期間：開始／結束日期＋24 小時制時間（依所選時區）──
+  var MAX_DAYS = 62;
+  function hhmm(v) {
+    v = String(v || '').trim().replace('：', ':');
+    if (!v) return 0;
+    var m = /^(\d{1,2}):?(\d{2})$/.exec(v);
+    if (!m || +m[1] > 23 || +m[2] > 59) return null;
+    return +m[1] * 60 + +m[2];
+  }
+  // 日期欄＋時間欄 → UTC 毫秒；日期空白回傳 undefined，時間格式錯誤回傳 null
+  function localMs(dId, tId) {
+    var d = $(dId).value;
+    if (!d) return undefined;
+    var mins = hhmm($(tId).value);
+    if (mins == null) return null;
+    return Date.parse(d + 'T00:00:00Z') + mins * 60000 - tzh() * 3600000;
+  }
+  function dateInTz(ms) { return new Date(ms + tzh() * 3600000).toISOString().slice(0, 10); }
+  function period() {
+    var st = localMs('start-d', 'start-t'), en = localMs('end-d', 'end-t');
+    if (st === null) return { err: '開始時間格式錯誤，請用 24 小時制 HH:MM（例：08:00）' };
+    if (en === null) return { err: '結束時間格式錯誤，請用 24 小時制 HH:MM（例：23:30）' };
+    if (en === undefined) return { err: '請選擇結束日期' };
+    if (st === undefined) st = Date.now();
+    var days = (en - st) / 86400000;
+    if (!(days > 0)) return { err: '結束時間必須晚於開始時間' + ($('start-d').value ? '' : '（開始＝現在）') };
+    if (days > MAX_DAYS + 1e-9) return { err: '預報期間最長 ' + MAX_DAYS + ' 天（目前 ' + days.toFixed(1) + ' 天）' };
+    return { start: st, days: Math.round(days * 10000) / 10000 };
+  }
+  function showSpan() {
+    var p = period();
+    msg('span-info', p.err ? p.err : '共 ' + (Math.round(p.days * 10) / 10) + ' 天', !p.err);
+  }
+  function initPeriod() {
+    $('end-d').value = dateInTz(Date.now() + 31 * 86400000);
+    ['start-d', 'start-t', 'end-d', 'end-t', 'tz'].forEach(function (id) { $(id).addEventListener('change', showSpan); });
+    Array.prototype.forEach.call(document.querySelectorAll('.hhmm'), function (el) {
+      el.addEventListener('blur', function () {   // 0830、8:30 → 08:30
+        var m = hhmm(el.value);
+        if (m != null && el.value.trim()) el.value = ('0' + Math.floor(m / 60)).slice(-2) + ':' + ('0' + m % 60).slice(-2);
+      });
+    });
+    showSpan();
+  }
+
   // ── 執行 ──
   function setLook(v) { $('look').value = v; }
   function run() {
@@ -227,13 +272,11 @@
     if (s.some(function (x) { return !x.name || isNaN(x.lat) || isNaN(x.lon); })) { msg('run-msg', '每個中心點都需要名稱與經緯度'); return; }
     var groups = Array.prototype.map.call(document.querySelectorAll('.g-chk:checked'), function (c) { return c.value; });
     var norads = ($('norads').value.match(/\d+/g) || []).map(Number);
-    var start = null;
-    if ($('start').value) {
-      var local = new Date($('start').value + 'Z').getTime() - tzh() * 3600000;
-      start = new Date(local).toISOString().replace('.000Z', 'Z');
-    }
+    var sp = period();
+    if (sp.err) { msg('run-msg', sp.err); return; }
+    var start = new Date(sp.start).toISOString().replace(/\.\d{3}Z$/, 'Z');
     var names = {}; Object.keys(S.data().names).forEach(function (k) { names[k] = S.data().names[k].name; });
-    var body = { sites: s, sats: selectedSats(groups), names: names, norads: norads, start: start, days: parseFloat($('days').value), mask_deg: parseFloat($('mask').value),
+    var body = { sites: s, sats: selectedSats(groups), names: names, norads: norads, start: start, days: sp.days, mask_deg: parseFloat($('mask').value),
       look_deg: parseFloat($('look').value), look_override: $('look-ov').checked, only_coverable: $('only-cov').checked, daylight: $('daylight').value,
       sun_min_deg: parseFloat($('sunmin').value) || 0, tz_hours: tzh(), error_estimate: $('err').checked, history_days: parseFloat($('hist').value) || 60 , attrs: attrsBody() };
     $('run').disabled = true; msg('run-msg', '已送出…', true); $('prog').style.width = '0';
@@ -276,6 +319,7 @@
 
   window.FC = { addPoi: addPoi, addSite: addSite, saveSites: saveSites, run: run, setLook: setLook,
     addAttr: addAttr, saveAttrs: saveAttrs, importAttrs: importAttrs, exportAttrs: exportAttrs };
+  initPeriod();
   loadAttrs();
   // 舊版常用中心點（只存在本瀏覽器）一次性併入地面 POI；之後中心點一律取自地面 POI 的「關注地點」
   var legacy = S.loadSites(), MIG = 'atrdc_forecast_sites_migrated';

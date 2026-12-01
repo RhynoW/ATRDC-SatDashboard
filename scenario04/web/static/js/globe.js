@@ -1169,6 +1169,9 @@ async function loadPoiLayer(){
   if(st) st.textContent=pois.length?('共 '+pois.length+' 個（觀測站 '+pois.filter(p=>p.kind!=='site').length+'、關注地點 '+pois.filter(p=>p.kind==='site').length+'）'):'尚無地面 POI，請到「觀測與身分驗證」或過頂預報新增';
 }
 
+// 在過頂預報或觀測頁寫入地面 POI 後，回到地球儀分頁時自動重新載入（圖層有勾選時）
+window.addEventListener('focus',()=>{ const cb=document.getElementById('chk-pois'); if(cb&&cb.checked&&poiDs) loadPoiLayer(); });
+
 async function toggleLayer(type,cb){
   if(type==='pois'){
     const st=document.getElementById('poi-status');

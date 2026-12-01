@@ -133,7 +133,7 @@
         if (!(n > 0)) { if (row.some(function (c) { return c.trim(); })) r.errors.push('第 ' + line + ' 行：NORAD 編號無效'); return; }
         try {
           var name = g(cn), note = g(cnote);
-          if (name) { checkName(name, '名稱'); var prev = D.names[n]; D.names[n] = { name: name, orig: (prev && prev.orig) || (origNames && origNames[n]) || '', note: note, at: now() }; r.renamed++; }
+          if (name) { checkName(name, '名稱'); var prev = D.names[n]; D.names[n] = { name: name, orig: (prev && prev.orig) || (origNames && origNames[n]) || '', note: note || (prev && prev.note) || '', at: now() }; r.renamed++; }
           if (g(cg)) { var gid = S.ensurePath(g(cg)), grp = group(gid); if (grp.members.indexOf(n) < 0) { grp.members.push(n); r.grouped++; } }
         } catch (e) { r.errors.push('第 ' + line + ' 行：' + e.message); }
       });

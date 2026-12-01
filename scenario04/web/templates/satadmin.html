@@ -39,6 +39,8 @@ th{color:var(--tx2);font-weight:600;background:#11161d;position:sticky;top:0}
 tr:hover td{background:#11161d}
 td.num{font-variant-numeric:tabular-nums}
 .tag{display:inline-block;padding:1px 6px;border-radius:9px;background:#1f2a37;color:#9cc5ff;font-size:11px;margin:1px 2px 1px 0}
+.tag-x{background:none;border:0;color:#8b949e;font-size:10px;padding:0 0 0 4px;cursor:pointer;line-height:1}
+.tag-x:hover{color:#f85149}
 .cust{color:var(--warn)}
 .tw{max-height:520px;overflow:auto;border:1px solid var(--bd2);border-radius:6px}
 #gwrap{display:grid;grid-template-columns:320px 1fr;gap:14px}
@@ -177,7 +179,7 @@ body.ro .edit-only{display:none!important}
   <section class="tab" id="t-backup">
     <div class="card">
       <h2>CSV（與單機版相同格式）</h2>
-      <div class="muted" style="margin-bottom:8px">欄位：<code>norad_id,name,group,note</code>。name 空白＝不改名；group 以「/」分層（例：<code>PRC偵察衛星/光學</code>），沒有的群組會自動建立。Excel 請另存為「CSV UTF-8」。</div>
+      <div class="muted" style="margin-bottom:8px">欄位：<code>norad_id,name,group,note</code>。只需列出要修改的衛星，依 NORAD 編號套用。name 空白＝不改名；note 空白＝保留原備註；group 只會加入、不會從原群組移除（移除請用查詢結果群組標籤的 ✕ 或「群組分類」）；group 以「/」分層（例：<code>PRC偵察衛星/光學</code>），沒有的群組會自動建立。Excel 請另存為「CSV UTF-8」。</div>
       <div class="row"><input type="file" id="csvfile" accept=".csv,text/csv"/><button class="pri" onclick="SA.importCsv()">匯入 CSV</button>
         <button onclick="SA.exportCsv()">匯出 CSV</button><span id="csv-msg" class="msg"></span></div>
     </div>

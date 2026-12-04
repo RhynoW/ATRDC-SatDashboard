@@ -4,6 +4,7 @@
 Rust 版由 RUST_SatDashboard/scripts/sync_web.py 同步。修改手冊後重跑：
 
   py -3.13 tools/build_manual.py
+  py -3.13 tools/build_manual_pdf.py     # PDF 版（/manual.pdf），需 playwright
 """
 from __future__ import annotations
 
@@ -56,7 +57,7 @@ hr{display:none}
 </head>
 <body>
 <div class="layout">
-<nav class="toc"><a class="home" href="/">&larr; 返回主頁</a>__TOC__</nav>
+<nav class="toc"><a class="home" href="/">&larr; 返回主頁</a><a class="home pdf" href="/manual.pdf" target="_blank" rel="noopener">⬇ 下載 PDF 版</a>__TOC__</nav>
 <main>
 __BODY__
 </main>

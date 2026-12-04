@@ -5,6 +5,8 @@
 """
 from __future__ import annotations
 
+from pathlib import Path
+
 from flask import Blueprint, make_response, redirect, render_template, send_from_directory
 
 from ..config import settings
@@ -74,6 +76,13 @@ def orbit_tuner_page():
 def manual_page():
     """操作手冊（docs/SatDashboard_操作手冊_v*.md 經 tools/build_manual.py 產生的靜態頁）。"""
     return render_template("manual.html")
+
+
+@bp.get("/manual.pdf")
+def manual_pdf():
+    """操作手冊 PDF 版（tools/build_manual_pdf.py 產生；目錄與書籤可點選）。"""
+    return send_from_directory(str(Path(bp.root_path).parent / "web" / "static" / "docs"), "SatDashboard_manual.pdf",
+                               mimetype="application/pdf", max_age=3600)
 
 
 @bp.get("/cesium/<path:filename>")

@@ -745,6 +745,12 @@ function _trackLink(nid){
     +' style="display:inline-block;margin:8px 0 0 6px;padding:4px 10px;border-radius:5px;background:#2e7d32;color:#fff;'
     +'text-decoration:none;font-size:12px">🗺 2D 地面軌跡</a>';
 }
+// 單顆衛星 3D 追蹤畫面（/tracker）連結
+function _tacLink(nid){
+  return '<a data-newtab href="/tracker?norad='+nid+'" target="_blank" rel="noopener"'
+    +' style="display:inline-block;margin:8px 0 0 6px;padding:4px 10px;border-radius:5px;background:#b42318;color:#fff;'
+    +'text-decoration:none;font-size:12px">🎯 衛星追蹤</a>';
+}
 
 function _bindInfoBoxLinks(){
   const fr=viewer.infoBox&&viewer.infoBox.frame;
@@ -782,7 +788,7 @@ function _buildDesc(s){
     +'<tr><td style="padding:2px 10px 2px 0;color:#555">年代</td><td>'+_esc(s.era||'—')+'</td></tr>'
     +(s.constellation&&s.constellation!=='—'?'<tr><td style="padding:2px 10px 2px 0;color:#555">星座</td><td>'+_esc(s.constellation)+'</td></tr>':'')
     +'<tr><td style="padding:2px 10px 2px 0;color:#555">高度</td><td><b>'+(s.alt_km!=null?s.alt_km:'—')+' km</b></td></tr>'
-    +'</table>'+_orbitLink([s.norad_id])+_trackLink(s.norad_id)+'</div>';
+    +'</table>'+_orbitLink([s.norad_id])+_trackLink(s.norad_id)+_tacLink(s.norad_id)+'</div>';
 }
 
 // 名稱查詢：選取衛星後查 /api/satadmin/suggest，有新資訊（目錄仍是 OBJECT x、Space-Track 已改名、建議名稱、自訂名稱）才加到資訊卡
@@ -1504,7 +1510,7 @@ function _buildTrackDesc(s,meta){
     +'<tr><td style="padding:2px 10px 2px 0;color:#555">高度</td><td><b>'+(s.alt_km!=null?s.alt_km:'—')+' km</b></td></tr>'
     +(s.user_defined?'<tr><td style="padding:2px 10px 2px 0;color:#555">來源</td><td style="color:#7b1fa2">使用者自訂 TLE</td></tr>':'')
     +(s.notes?'<tr><td style="padding:2px 10px 2px 0;color:#555">備註</td><td>'+_esc(s.notes)+'</td></tr>':'')
-    +'</table>'+_orbitLink([s.norad_id])+_trackLink(s.norad_id)+'</div>';
+    +'</table>'+_orbitLink([s.norad_id])+_trackLink(s.norad_id)+_tacLink(s.norad_id)+'</div>';
 }
 
 async function _loadTrackOrbit(nid,color){

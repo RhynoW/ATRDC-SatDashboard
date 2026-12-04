@@ -58,6 +58,12 @@ def track_page():
     return render_template("track.html")
 
 
+@bp.get("/tracker")
+def tracker_page():
+    """單顆衛星 3D 追蹤畫面（Cesium＋瀏覽器端 SGP4）；資料源 /api/sat_tle、/api/search、/api/tles、/api/conjunctions。"""
+    return render_template("tracker.html")
+
+
 @bp.get("/orbit-tuner")
 def orbit_tuner_page():
     """軌道六參數調整器介紹頁（仿 AGI Orbit Tuner）；CTA 連回 /?open=orbit6 開啟互動面板。"""

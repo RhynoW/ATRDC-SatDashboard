@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+{# 單顆衛星追蹤畫面（/tracker?norad=）；與 Rust 單機版 web/ext/tracker.html 版面相同，前端 static/js/tracker.js 兩版共用 #}
+<html lang="zh-TW">
+<head>
+<meta charset="utf-8"/>
+{% include "_net_retry.html" %}
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>衛星追蹤 — SatDashboard</title>
+<style>
+:root{--bg:#05070a;--pn:rgba(14,17,21,.92);--pn2:#1a1f26;--ln:#2a313b;--tx:#c3cad3;--hi:#f0f3f6;--mu:#7d8794;--acc:#2f5bff;--red:#ff3b30;--yel:#c9d65a;--grn:#3fb950;--org:#f2a73b;
+  --mono:"Cascadia Mono",Consolas,"Microsoft JhengHei",monospace}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);font:12px "Microsoft JhengHei","Noto Sans TC",sans-serif;overflow:hidden}
+#cesium{position:absolute;inset:0 0 118px 0}
+.cesium-viewer-bottom{display:none}
+/* 頂列 */
+#top{position:absolute;top:0;left:0;right:0;height:40px;display:flex;align-items:center;gap:12px;padding:0 14px;z-index:5;
+  background:linear-gradient(#000c,#0000)}
+#top .brand{font:600 13px var(--mono);color:var(--hi);letter-spacing:1px}
+#top .brand b{color:var(--yel)}
+#mode{position:absolute;left:50%;transform:translateX(-50%);top:0;display:flex;background:#111418;border:1px solid var(--ln);border-top:0;border-radius:0 0 8px 8px;overflow:hidden}
+#mode button{background:none;border:0;color:var(--mu);font:600 11px var(--mono);padding:6px 11px;cursor:pointer;letter-spacing:.5px}
+#mode button.on{color:var(--hi);background:#262c35}
+#mode .live.on{color:#fff;background:#1d3a24}
+#srch{position:relative;margin-left:16px}
+#q{width:250px;background:#111418;border:1px solid var(--ln);border-radius:6px;color:var(--hi);padding:5px 9px;font:12px var(--mono)}
+#q:focus{outline:0;border-color:var(--acc)}
+#qres{position:absolute;top:30px;left:0;width:340px;max-height:360px;overflow:auto;background:#111418;border:1px solid var(--ln);border-radius:6px;display:none;z-index:9}
+#qres div{padding:6px 9px;cursor:pointer;display:flex;gap:8px;border-bottom:1px solid #1c2128}
+#qres div:hover{background:#1f2630}
+#qres .n{color:var(--mu);font-family:var(--mono);min-width:52px}
+#qres .c{margin-left:auto;color:var(--mu)}
+#clock{margin-left:auto;display:flex;align-items:baseline;gap:10px;font-family:var(--mono)}
+#clock .d{color:var(--mu);font-size:11px}
+#clock .t{color:var(--hi);font-size:20px;font-weight:600;letter-spacing:1px}
+#top a{color:var(--mu);text-decoration:none;font-size:11.5px;border:1px solid var(--ln);border-radius:5px;padding:3px 8px}
+#top a:hover{color:var(--hi);border-color:var(--mu)}
+/* 浮動面板 */
+.pn{position:absolute;z-index:4;background:var(--pn);border:1px solid var(--ln);border-radius:6px;display:flex;flex-direction:column;backdrop-filter:blur(4px)}
+.pn .hd{display:flex;align-items:center;gap:8px;padding:9px 12px 4px;font:600 10.5px var(--mono);color:var(--mu);letter-spacing:.8px}
+.pn .hd .x{margin-left:auto;cursor:pointer;color:var(--mu)}
+#left{top:44px;left:10px;width:300px;bottom:130px}
+#right{top:44px;right:10px;width:300px;max-height:calc(100% - 175px)}
+.body{padding:2px 12px 10px;overflow:auto;flex:1}
+.ttl{font:600 21px var(--mono);color:var(--hi);margin:2px 0 0;word-break:break-word}
+.ttl small{font-size:12px;color:var(--mu);font-weight:400;margin-left:6px}
+.lbl{font:10px var(--mono);color:var(--mu);letter-spacing:.6px;text-transform:uppercase}
+.val{font:12.5px var(--mono);color:var(--hi);font-variant-numeric:tabular-nums}
+#flag{font:700 19px var(--mono);letter-spacing:1px;margin:1px 0 6px}
+#flag.red{color:var(--red)}
+#flag.gray{color:#9aa4b0}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:9px 12px;margin:8px 0}
+.sec{border-top:1px solid var(--ln);margin-top:8px;padding-top:8px}
+.sec>summary{cursor:pointer;font:600 10.5px var(--mono);color:var(--tx);letter-spacing:.6px;list-style:none}
+.sec>summary::before{content:"▾ "}
+.sec:not([open])>summary::before{content:"▸ "}
+pre.tle{font:10.5px var(--mono);color:var(--mu);white-space:pre;overflow-x:auto;margin:6px 0 0}
+.btns{display:flex;flex-direction:column;gap:6px;padding:10px 12px;border-top:1px solid var(--ln)}
+.btn{display:block;text-align:center;border:0;border-radius:3px;padding:7px;font:600 11.5px var(--mono);letter-spacing:.6px;cursor:pointer;text-decoration:none}
+.btn.pri{background:var(--acc);color:#fff}
+.btn.sec2{background:#2a3038;color:var(--hi)}
+.btn:hover{filter:brightness(1.15)}
+/* 右側 */
+#cdlbl{margin-top:8px}
+#cd{font:600 26px var(--mono);color:var(--hi);letter-spacing:1px;margin:2px 0 2px}
+#cd.in{color:var(--yel)}
+#cdsub{color:var(--mu);font-size:11.5px;min-height:16px}
+select{background:#111418;color:var(--hi);border:1px solid var(--ln);border-radius:4px;padding:3px 5px;font:11.5px "Microsoft JhengHei",sans-serif;max-width:100%}
+.tabs{display:flex;border-bottom:1px solid var(--ln);margin:10px -12px 0}
+.tabs button{flex:1;background:none;border:0;border-bottom:2px solid transparent;color:var(--mu);font:600 10.5px var(--mono);padding:7px 0;cursor:pointer;letter-spacing:.5px}
+.tabs button.on{color:var(--hi);border-bottom-color:var(--hi)}
+.list{margin:0 -12px;overflow:auto;max-height:290px}
+.it{display:flex;gap:9px;align-items:center;padding:7px 12px;border-bottom:1px solid #1c2128}
+.it .ic{width:8px;height:8px;border-radius:50%;flex:none}
+.it .m{flex:1;min-width:0}
+.it .m b{display:block;color:var(--hi);font:600 11.5px var(--mono);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.it .m span{color:var(--mu);font-size:11px}
+.it .r{font:11px var(--mono);color:var(--mu);text-align:right;white-space:nowrap}
+.it.click{cursor:pointer}.it.click:hover{background:#1a2029}
+.it.past{opacity:.5}.it.past .m b,.it.past .r,.it.past .r b{color:var(--mu)!important;font-weight:400}
+.empty{color:var(--mu);padding:14px 12px;font-size:11.5px;line-height:1.6}
+/* 鎖定標籤 */
+#chip{position:absolute;z-index:4;left:50%;transform:translateX(-50%);bottom:132px;display:flex;align-items:center;gap:10px;background:var(--pn);border:1px solid var(--ln);border-radius:5px;padding:5px 8px 5px 10px}
+#chip .dot{width:7px;height:7px;border-radius:50%;background:var(--red)}
+#chip .a{font:600 9.5px var(--mono);color:var(--red);letter-spacing:.8px}
+#chip .n{font:600 11.5px var(--mono);color:var(--hi)}
+#chip button{background:none;border:0;color:var(--mu);cursor:pointer;font-size:13px;padding:2px 4px}
+#chip button:hover,#chip button.on{color:var(--hi)}
+/* 底部儀表列 */
+#bot{position:absolute;left:0;right:0;bottom:0;height:118px;background:#0b0e12;border-top:1px solid var(--ln);display:flex;gap:6px;padding:6px;z-index:4}
+.card{flex:1;background:#14181e;border:1px solid #20262e;border-radius:5px;padding:7px 10px;min-width:0;position:relative}
+.card .lbl{display:block;margin-bottom:5px}
+.big{font:600 22px var(--mono);color:var(--hi);font-variant-numeric:tabular-nums;line-height:1.1}
+.big.y{color:var(--yel)}.big.r{color:var(--red)}.big.g{color:var(--grn)}.big.o{color:var(--org)}
+.sm{font:10.5px var(--mono);color:var(--mu);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.trio{display:flex;gap:14px}
+.trio>div{text-align:center}
+.card svg{position:absolute;right:8px;top:18px}
+#load{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;z-index:20;background:#05070acc;color:var(--mu);font:13px var(--mono)}
+.cesium-widget-credits{display:none!important}
+@media (max-width:1100px){ #left,#right{width:250px}#bot .card:nth-child(n+5){display:none}}
+</style>
+{% include "_cesium_loader.html" %}
+<script src="{{ url_for('static', filename='vendor/satellite/satellite.min.js') }}"></script>
+</head>
+<body>
+<div id="cesium"></div>
+<div id="top">
+  <span class="brand">SATDASHBOARD <b>衛星追蹤</b></span>
+  <div id="srch"><input id="q" placeholder="搜尋名稱或 NORAD 編號" autocomplete="off"/><div id="qres"></div></div>
+  <div id="mode">
+    <button class="live on" data-m="1" title="即時">● 即時</button>
+    <button data-m="10" title="時間快轉 10 倍">10×</button>
+    <button data-m="60" title="時間快轉 60 倍">60×</button>
+    <button data-m="300" title="時間快轉 300 倍">300×</button>
+  </div>
+  <div id="clock"><span class="d" id="cdate">—</span><span class="t" id="ctime">--:--:--Z</span></div>
+  <a href="/" title="回 3D 地球儀">地球儀</a>
+</div>
+
+<div class="pn" id="left">
+  <div class="hd">◂ 目標詳情</div>
+  <div class="body">
+    <div class="ttl" id="sname">—<small id="snorad"></small></div>
+    <div class="lbl" style="margin-top:8px">國別</div>
+    <div id="flag" class="gray">—</div>
+    <details class="sec" open>
+      <summary>軌道資料</summary>
+      <div class="grid">
+        <div><div class="lbl">TLE 曆元</div><div class="val" id="e_epoch">—</div></div>
+        <div><div class="lbl">軌道類型</div><div class="val" id="e_type">—</div></div>
+        <div><div class="lbl">平均運動（圈/日）</div><div class="val" id="e_n">—</div></div>
+        <div><div class="lbl">離心率 e</div><div class="val" id="e_e">—</div></div>
+        <div><div class="lbl">傾角 i</div><div class="val" id="e_i">—</div></div>
+        <div><div class="lbl">升交點赤經 Ω</div><div class="val" id="e_raan">—</div></div>
+        <div><div class="lbl">近地點幅角 ω</div><div class="val" id="e_w">—</div></div>
+        <div><div class="lbl">真近點角 ν（目前）</div><div class="val" id="e_nu">—</div></div>
+        <div><div class="lbl">週期</div><div class="val" id="e_p">—</div></div>
+        <div><div class="lbl">近／遠地點</div><div class="val" id="e_pa">—</div></div>
+      </div>
+    </details>
+    <details class="sec" open>
+      <summary>基本資料</summary>
+      <div class="grid">
+        <div><div class="lbl">用途</div><div class="val" id="b_pur">—</div></div>
+        <div><div class="lbl">年代</div><div class="val" id="b_era">—</div></div>
+        <div><div class="lbl">星座</div><div class="val" id="b_con">—</div></div>
+        <div><div class="lbl">資料年齡</div><div class="val" id="b_age">—</div></div>
+        <div><div class="lbl">資料來源</div><div class="val">TLE（SGP4）</div></div>
+        <div><div class="lbl">日照</div><div class="val" id="b_sun">—</div></div>
+      </div>
+    </details>
+    <details class="sec">
+      <summary>TLE 原文</summary>
+      <pre class="tle" id="tle">—</pre>
+    </details>
+  </div>
+  <div class="btns">
+    <a class="btn pri" id="lk_track" target="_blank" rel="noopener">2D 地面軌跡 ›</a>
+    <a class="btn sec2" id="lk_orbit" target="_blank" rel="noopener">軌道要素歷史 ›</a>
+  </div>
+</div>
+
+<div class="pn" id="right">
+  <div class="hd">◂ 追蹤摘要</div>
+  <div class="body">
+    <div class="lbl">觀測站（仰角 ≥ <span id="maskv">10</span>°）</div>
+    <select id="stsel"></select>
+    <div class="lbl" id="cdlbl">距下次過境</div>
+    <div id="cd">--:--:--</div>
+    <div id="cdsub"></div>
+    <div class="tabs">
+      <button class="on" data-t="pass">過境</button>
+      <button data-t="evt">事件序列</button>
+      <button data-t="conj">近距離</button>
+    </div>
+    <div class="list" id="tab_pass"></div>
+    <div class="list" id="tab_evt" style="display:none"></div>
+    <div class="list" id="tab_conj" style="display:none"></div>
+  </div>
+</div>
+
+<div id="chip"><span class="dot"></span><span><div class="a">追蹤中</div><div class="n" id="chipn">—</div></span>
+  <button id="b_lock" title="鏡頭跟隨衛星">⌖</button>
+  <button id="b_earth" title="看整個地球">◯</button>
+  <button id="b_tw" title="台灣上空">⌂</button>
+</div>
+
+<div id="bot">
+  <div class="card"><span class="lbl">目前位置</span><div class="big" id="k_alt">—</div><div class="sm" id="k_ll">—</div><div class="sm" id="k_v">—</div></div>
+  <div class="card"><span class="lbl">觀測站視角</span><div class="big" id="k_el">—</div><div class="sm" id="k_az">—</div><div class="sm" id="k_st">—</div>
+    <svg width="64" height="40" viewBox="0 0 64 40"><path d="M6 36 A26 26 0 0 1 58 36" fill="none" stroke="#2a313b" stroke-width="5"/><path id="g_el" d="" fill="none" stroke="#c9d65a" stroke-width="5"/></svg></div>
+  <div class="card"><span class="lbl">24 小時過境</span>
+    <div class="trio"><div><div class="big" id="k_np">—</div><div class="sm">次數</div></div><div><div class="big y" id="k_mx">—</div><div class="sm">最高仰角</div></div><div><div class="big" id="k_tt">—</div><div class="sm">可見總時</div></div></div></div>
+  <div class="card"><span class="lbl">日照狀態</span><div class="big" id="k_sun">—</div><div class="sm" id="k_sun2">—</div></div>
+  <div class="card"><span class="lbl">資料品質</span><div class="big" id="k_age">—</div><div class="sm">TLE 年齡（3 天內綠、7 天內黃）</div></div>
+  <div class="card"><span class="lbl">近距離目標</span><div class="big" id="k_cj">—</div><div class="sm" id="k_cj2">目前接近掃描</div></div>
+</div>
+<div id="load">載入中…</div>
+<script src="{{ url_for('static', filename='js/tracker.js') }}"></script>
+</body>
+</html>

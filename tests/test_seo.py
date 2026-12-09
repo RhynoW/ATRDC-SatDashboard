@@ -128,7 +128,7 @@ def test_i18n_default_english_ui(client):
 
 
 def test_i18n_chinese_only_pages_keep_zh_meta(client):
-    for path in ("/tracker", "/forecast", "/manual", "/lab"):
+    for path in ("/forecast", "/manual", "/lab"):
         html = client.get(path, base_url=I18N).get_data(as_text=True)
         assert 'og:locale" content="zh_TW"' in html, path
 
@@ -140,3 +140,10 @@ def test_js_default_lang_hooks():
               "static/js/orbit.js", "static/js/taipei.js", "static/js/track.js", "static/js/rpo3d.js",
               "templates/cable.html", "templates/orbit_tuner.html", "templates/rpo_cases.html", "templates/rpo3d.html"):
         assert "SITE_LANG_DEFAULT" in (root / f).read_text(encoding="utf-8"), f
+
+
+def test_i18n_tracker_english_meta(client):
+    html = client.get("/tracker", base_url=I18N).get_data(as_text=True)
+    assert 'og:title" content="Satellite Tracker' in html
+    assert "window.SITE_LANG_DEFAULT='en'" in html
+    assert 'data-i18n="brand"' in html and 'id="lang"' in html

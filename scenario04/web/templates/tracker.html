@@ -35,6 +35,9 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);font:12px "M
 #clock .t{color:var(--hi);font-size:20px;font-weight:600;letter-spacing:1px}
 #top a{color:var(--mu);text-decoration:none;font-size:11.5px;border:1px solid var(--ln);border-radius:5px;padding:3px 8px}
 #top a:hover{color:var(--hi);border-color:var(--mu)}
+#lang{display:flex;border:1px solid var(--ln);border-radius:5px;overflow:hidden}
+#lang button{background:none;border:0;color:var(--mu);font:600 11px var(--mono);padding:3px 8px;cursor:pointer}
+#lang button.on{color:var(--hi);background:#262c35}
 /* 浮動面板 */
 .pn{position:absolute;z-index:4;background:var(--pn);border:1px solid var(--ln);border-radius:6px;display:flex;flex-direction:column;backdrop-filter:blur(4px)}
 .pn .hd{display:flex;align-items:center;gap:8px;padding:9px 12px 4px;font:600 10.5px var(--mono);color:var(--mu);letter-spacing:.8px}
@@ -106,73 +109,74 @@ select{background:#111418;color:var(--hi);border:1px solid var(--ln);border-radi
 <body>
 <div id="cesium"></div>
 <div id="top">
-  <span class="brand">SATDASHBOARD <b>衛星追蹤</b></span>
-  <div id="srch"><input id="q" placeholder="搜尋名稱或 NORAD 編號" autocomplete="off"/><div id="qres"></div></div>
+  <span class="brand">SATDASHBOARD <b data-i18n="brand">衛星追蹤</b></span>
+  <div id="srch"><input id="q" placeholder="搜尋名稱或 NORAD 編號" data-i18n-ph="q_ph" autocomplete="off"/><div id="qres"></div></div>
   <div id="mode">
-    <button class="live on" data-m="1" title="即時">● 即時</button>
+    <button class="live on" data-m="1" title="即時" data-i18n-title="live_t">● 即時</button>
     <button data-m="10" title="時間快轉 10 倍">10×</button>
     <button data-m="60" title="時間快轉 60 倍">60×</button>
     <button data-m="300" title="時間快轉 300 倍">300×</button>
   </div>
   <div id="clock"><span class="d" id="cdate">—</span><span class="t" id="ctime">--:--:--Z</span></div>
-  <a href="/" title="回 3D 地球儀">地球儀</a>
+  <span id="lang"><button data-l="zh">中</button><button data-l="en">EN</button></span>
+  <a href="/" title="回 3D 地球儀" data-i18n-title="globe_t" data-i18n="globe">地球儀</a>
 </div>
 
 <div class="pn" id="left">
-  <div class="hd">◂ 目標詳情</div>
+  <div class="hd" data-i18n="h_left">◂ 目標詳情</div>
   <div class="body">
     <div class="ttl" id="sname">—<small id="snorad"></small></div>
-    <div class="lbl" style="margin-top:8px">國別</div>
+    <div class="lbl" style="margin-top:8px" data-i18n="country">國別</div>
     <div id="flag" class="gray">—</div>
     <details class="sec" open>
-      <summary>軌道資料</summary>
+      <summary data-i18n="s_orbit">軌道資料</summary>
       <div class="grid">
-        <div><div class="lbl">TLE 曆元</div><div class="val" id="e_epoch">—</div></div>
-        <div><div class="lbl">軌道類型</div><div class="val" id="e_type">—</div></div>
-        <div><div class="lbl">平均運動（圈/日）</div><div class="val" id="e_n">—</div></div>
-        <div><div class="lbl">離心率 e</div><div class="val" id="e_e">—</div></div>
-        <div><div class="lbl">傾角 i</div><div class="val" id="e_i">—</div></div>
-        <div><div class="lbl">升交點赤經 Ω</div><div class="val" id="e_raan">—</div></div>
-        <div><div class="lbl">近地點幅角 ω</div><div class="val" id="e_w">—</div></div>
-        <div><div class="lbl">真近點角 ν（目前）</div><div class="val" id="e_nu">—</div></div>
-        <div><div class="lbl">週期</div><div class="val" id="e_p">—</div></div>
-        <div><div class="lbl">近／遠地點</div><div class="val" id="e_pa">—</div></div>
+        <div><div class="lbl" data-i18n="epoch">TLE 曆元</div><div class="val" id="e_epoch">—</div></div>
+        <div><div class="lbl" data-i18n="otype">軌道類型</div><div class="val" id="e_type">—</div></div>
+        <div><div class="lbl" data-i18n="n">平均運動（圈/日）</div><div class="val" id="e_n">—</div></div>
+        <div><div class="lbl" data-i18n="ecc">離心率 e</div><div class="val" id="e_e">—</div></div>
+        <div><div class="lbl" data-i18n="inc">傾角 i</div><div class="val" id="e_i">—</div></div>
+        <div><div class="lbl" data-i18n="raan">升交點赤經 Ω</div><div class="val" id="e_raan">—</div></div>
+        <div><div class="lbl" data-i18n="argp">近地點幅角 ω</div><div class="val" id="e_w">—</div></div>
+        <div><div class="lbl" data-i18n="nu">真近點角 ν（目前）</div><div class="val" id="e_nu">—</div></div>
+        <div><div class="lbl" data-i18n="period">週期</div><div class="val" id="e_p">—</div></div>
+        <div><div class="lbl" data-i18n="pa">近／遠地點</div><div class="val" id="e_pa">—</div></div>
       </div>
     </details>
     <details class="sec" open>
-      <summary>基本資料</summary>
+      <summary data-i18n="s_basic">基本資料</summary>
       <div class="grid">
-        <div><div class="lbl">用途</div><div class="val" id="b_pur">—</div></div>
-        <div><div class="lbl">年代</div><div class="val" id="b_era">—</div></div>
-        <div><div class="lbl">星座</div><div class="val" id="b_con">—</div></div>
-        <div><div class="lbl">資料年齡</div><div class="val" id="b_age">—</div></div>
-        <div><div class="lbl">資料來源</div><div class="val">TLE（SGP4）</div></div>
-        <div><div class="lbl">日照</div><div class="val" id="b_sun">—</div></div>
+        <div><div class="lbl" data-i18n="pur">用途</div><div class="val" id="b_pur">—</div></div>
+        <div><div class="lbl" data-i18n="era">年代</div><div class="val" id="b_era">—</div></div>
+        <div><div class="lbl" data-i18n="con">星座</div><div class="val" id="b_con">—</div></div>
+        <div><div class="lbl" data-i18n="age">資料年齡</div><div class="val" id="b_age">—</div></div>
+        <div><div class="lbl" data-i18n="src">資料來源</div><div class="val">TLE（SGP4）</div></div>
+        <div><div class="lbl" data-i18n="sun">日照</div><div class="val" id="b_sun">—</div></div>
       </div>
     </details>
     <details class="sec">
-      <summary>TLE 原文</summary>
+      <summary data-i18n="s_tle">TLE 原文</summary>
       <pre class="tle" id="tle">—</pre>
     </details>
   </div>
   <div class="btns">
-    <a class="btn pri" id="lk_track" target="_blank" rel="noopener">2D 地面軌跡 ›</a>
-    <a class="btn sec2" id="lk_orbit" target="_blank" rel="noopener">軌道要素歷史 ›</a>
+    <a class="btn pri" id="lk_track" target="_blank" rel="noopener" data-i18n="lk_track">2D 地面軌跡 ›</a>
+    <a class="btn sec2" id="lk_orbit" target="_blank" rel="noopener" data-i18n="lk_orbit">軌道要素歷史 ›</a>
   </div>
 </div>
 
 <div class="pn" id="right">
-  <div class="hd">◂ 追蹤摘要</div>
+  <div class="hd" data-i18n="h_right">◂ 追蹤摘要</div>
   <div class="body">
-    <div class="lbl">觀測站（仰角 ≥ <span id="maskv">10</span>°）</div>
+    <div class="lbl" id="stlbl">觀測站（仰角 ≥ 10°）</div>
     <select id="stsel"></select>
     <div class="lbl" id="cdlbl">距下次過境</div>
     <div id="cd">--:--:--</div>
     <div id="cdsub"></div>
     <div class="tabs">
-      <button class="on" data-t="pass">過境</button>
-      <button data-t="evt">事件序列</button>
-      <button data-t="conj">近距離</button>
+      <button class="on" data-t="pass" data-i18n="tab_pass">過境</button>
+      <button data-t="evt" data-i18n="tab_evt">事件序列</button>
+      <button data-t="conj" data-i18n="tab_conj">近距離</button>
     </div>
     <div class="list" id="tab_pass"></div>
     <div class="list" id="tab_evt" style="display:none"></div>
@@ -180,23 +184,23 @@ select{background:#111418;color:var(--hi);border:1px solid var(--ln);border-radi
   </div>
 </div>
 
-<div id="chip"><span class="dot"></span><span><div class="a">追蹤中</div><div class="n" id="chipn">—</div></span>
-  <button id="b_lock" title="鏡頭跟隨衛星">⌖</button>
-  <button id="b_earth" title="看整個地球">◯</button>
-  <button id="b_tw" title="台灣上空">⌂</button>
+<div id="chip"><span class="dot"></span><span><div class="a" data-i18n="chip">追蹤中</div><div class="n" id="chipn">—</div></span>
+  <button id="b_lock" title="鏡頭跟隨衛星" data-i18n-title="lock_t">⌖</button>
+  <button id="b_earth" title="看整個地球" data-i18n-title="earth_t">◯</button>
+  <button id="b_tw" title="台灣上空" data-i18n-title="tw_t">⌂</button>
 </div>
 
 <div id="bot">
-  <div class="card"><span class="lbl">目前位置</span><div class="big" id="k_alt">—</div><div class="sm" id="k_ll">—</div><div class="sm" id="k_v">—</div></div>
-  <div class="card"><span class="lbl">觀測站視角</span><div class="big" id="k_el">—</div><div class="sm" id="k_az">—</div><div class="sm" id="k_st">—</div>
+  <div class="card"><span class="lbl" data-i18n="c_pos">目前位置</span><div class="big" id="k_alt">—</div><div class="sm" id="k_ll">—</div><div class="sm" id="k_v">—</div></div>
+  <div class="card"><span class="lbl" data-i18n="c_look">觀測站視角</span><div class="big" id="k_el">—</div><div class="sm" id="k_az">—</div><div class="sm" id="k_st">—</div>
     <svg width="64" height="40" viewBox="0 0 64 40"><path d="M6 36 A26 26 0 0 1 58 36" fill="none" stroke="#2a313b" stroke-width="5"/><path id="g_el" d="" fill="none" stroke="#c9d65a" stroke-width="5"/></svg></div>
-  <div class="card"><span class="lbl">24 小時過境</span>
-    <div class="trio"><div><div class="big" id="k_np">—</div><div class="sm">次數</div></div><div><div class="big y" id="k_mx">—</div><div class="sm">最高仰角</div></div><div><div class="big" id="k_tt">—</div><div class="sm">可見總時</div></div></div></div>
-  <div class="card"><span class="lbl">日照狀態</span><div class="big" id="k_sun">—</div><div class="sm" id="k_sun2">—</div></div>
-  <div class="card"><span class="lbl">資料品質</span><div class="big" id="k_age">—</div><div class="sm">TLE 年齡（3 天內綠、7 天內黃）</div></div>
-  <div class="card"><span class="lbl">近距離目標</span><div class="big" id="k_cj">—</div><div class="sm" id="k_cj2">目前接近掃描</div></div>
+  <div class="card"><span class="lbl" data-i18n="c_pass">24 小時過境</span>
+    <div class="trio"><div><div class="big" id="k_np">—</div><div class="sm" data-i18n="c_np">次數</div></div><div><div class="big y" id="k_mx">—</div><div class="sm" data-i18n="c_mx">最高仰角</div></div><div><div class="big" id="k_tt">—</div><div class="sm" data-i18n="c_tt">可見總時</div></div></div></div>
+  <div class="card"><span class="lbl" data-i18n="c_sun">日照狀態</span><div class="big" id="k_sun">—</div><div class="sm" id="k_sun2">—</div></div>
+  <div class="card"><span class="lbl" data-i18n="c_q">資料品質</span><div class="big" id="k_age">—</div><div class="sm" data-i18n="c_q2">TLE 年齡（3 天內綠、7 天內黃）</div></div>
+  <div class="card"><span class="lbl" data-i18n="c_cj">近距離目標</span><div class="big" id="k_cj">—</div><div class="sm" id="k_cj2" data-i18n="cj_sub0">目前接近掃描</div></div>
 </div>
-<div id="load">載入中…</div>
+<div id="load" data-i18n="loading">載入中…</div>
 <script src="{{ url_for('static', filename='js/tracker.js') }}"></script>
 </body>
 </html>

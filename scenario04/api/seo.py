@@ -133,8 +133,8 @@ PAGES_EN: dict[str, tuple[str, str]] = {
 }
 _OG_LOCALE = {"zh": "zh_TW", "en": "en_US", "ja": "ja_JP"}
 # 有英文介面的頁面：多語版預設英文介面（window.SITE_LANG_DEFAULT）且輸出英文 meta。
-# 其餘頁面（追蹤、過頂預報、衛星管理、觀測、一箭多星、手冊、StoryMap 內容、實驗室）介面為中文，meta 維持繁中。
-_EN_UI = {"/", "/starlink", "/rpo", "/rpo/cases", "/game", "/orbit", "/orbit-tuner", "/taipei", "/cable", "/track"}
+# 其餘頁面（過頂預報、衛星管理、觀測、一箭多星、手冊、StoryMap 內容、實驗室）介面為中文，meta 維持繁中。
+_EN_UI = {"/", "/starlink", "/rpo", "/rpo/cases", "/game", "/orbit", "/orbit-tuner", "/taipei", "/cable", "/track", "/tracker"}
 _HEAD_RE = re.compile(r"<head(\s[^>]*)?>", re.I)
 _LANG_SCRIPT = "<script>window.SITE_LANG_DEFAULT='en';</script>"
 

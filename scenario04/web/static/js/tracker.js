@@ -6,20 +6,98 @@
  * - 左側目標詳情（國別：中國標紅、其他灰色）、右側追蹤摘要（過境倒數、過境／事件序列／近距離）、底部儀表列
  * - 時間：Cesium 時鐘，可即時或快轉；過境與事件以目前時鐘時間為準，超出掃描範圍時重算
  * - 單機版（RUST_SatDashboard web/ext/）與線上版（scenario04/web/static/js/）共用同一檔，內容須一致：
- *   單機版頁面直接載入 Cesium，線上版用 _cesium_loader.html 的 window.loadCesium；線上版沒有 /api/mission/config 時用預設觀測站 */
+ *   單機版頁面直接載入 Cesium，線上版用 _cesium_loader.html 的 window.loadCesium；線上版沒有 /api/mission/config 時用預設觀測站
+ * - 介面中／英：語言記錄與地球儀共用（localStorage starlink_lang），沒有記錄時用 window.SITE_LANG_DEFAULT（線上多語版為 en），
+ *   日文記錄顯示英文；頁面靜態文字以 data-i18n／data-i18n-title／data-i18n-ph 標記 */
 (function () {
   const RE = 6378.137, MU = 398600.4418, AU = 149597870.7, D2R = Math.PI / 180, R2D = 180 / Math.PI;
   const MASK = 10;                 // 過境仰角門檻（度）
   const NBR_MAX = 3000;            // 鄰近衛星上限
   // 預設觀測站（與單機版 src/mission.rs STATIONS 相同）
   const DEFAULT_STATIONS = [
-    { id: 'ncu_csrsr', name: '國立中央大學 太空及遙測研究中心（中壢）', short: '中大 太空及遙測研究中心', lat: 24.9683, lon: 121.1950, h_km: 0.14 },
-    { id: 'taipei', name: '台北（參考點）', short: '台北', lat: 25.0330, lon: 121.5654, h_km: 0.01 },
+    { id: 'ncu_csrsr', name: '國立中央大學 太空及遙測研究中心（中壢）', short: '中大 太空及遙測研究中心', lat: 24.9683, lon: 121.1950, h_km: 0.14,
+      name_en: 'NCU Center for Space and Remote Sensing Research (Zhongli)', short_en: 'NCU CSRSR' },
+    { id: 'taipei', name: '台北（參考點）', short: '台北', lat: 25.0330, lon: 121.5654, h_km: 0.01, name_en: 'Taipei (reference point)', short_en: 'Taipei' },
   ];
+  // ── 介面語言 ──
+  const I18N = {
+    title: ['衛星追蹤 — SatDashboard', 'Satellite Tracker — SatDashboard'], title_sat: ['{0} — 衛星追蹤', '{0} — Satellite Tracker'],
+    brand: ['衛星追蹤', 'TRACKER'], q_ph: ['搜尋名稱或 NORAD 編號', 'Search name or NORAD ID'],
+    live: ['● 即時', '● LIVE'], back_live: ['● 回到即時', '● BACK TO LIVE'], live_t: ['即時', 'Live'], ff_t: ['時間快轉 {0} 倍', 'Fast-forward {0}×'],
+    globe: ['地球儀', 'Globe'], globe_t: ['回 3D 地球儀', 'Back to the 3D globe'],
+    h_left: ['◂ 目標詳情', '◂ TARGET DETAILS'], country: ['國別', 'Country'],
+    s_orbit: ['軌道資料', 'Orbit'], epoch: ['TLE 曆元', 'TLE epoch'], otype: ['軌道類型', 'Orbit type'],
+    n: ['平均運動（圈/日）', 'Mean motion (rev/day)'], ecc: ['離心率 e', 'Eccentricity e'], inc: ['傾角 i', 'Inclination i'],
+    raan: ['升交點赤經 Ω', 'RAAN Ω'], argp: ['近地點幅角 ω', 'Arg. of perigee ω'], nu: ['真近點角 ν（目前）', 'True anomaly ν (now)'],
+    period: ['週期', 'Period'], pa: ['近／遠地點', 'Perigee / apogee'],
+    s_basic: ['基本資料', 'Basic info'], pur: ['用途', 'Object type'], era: ['年代', 'Age in orbit'], con: ['星座', 'Constellation'],
+    age: ['資料年齡', 'Data age'], src: ['資料來源', 'Data source'], sun: ['日照', 'Sunlight'], s_tle: ['TLE 原文', 'Raw TLE'],
+    lk_track: ['2D 地面軌跡 ›', '2D ground track ›'], lk_orbit: ['軌道要素歷史 ›', 'Orbital element history ›'],
+    h_right: ['◂ 追蹤摘要', '◂ TRACKING SUMMARY'], st_lbl: ['觀測站（仰角 ≥ {0}°）', 'Ground station (elevation ≥ {0}°)'],
+    tab_pass: ['過境', 'Passes'], tab_evt: ['事件序列', 'Events'], tab_conj: ['近距離', 'Nearby'],
+    chip: ['追蹤中', 'TRACKING'], lock_t: ['鏡頭跟隨衛星', 'Camera follows the satellite'], earth_t: ['看整個地球', 'Whole Earth'], tw_t: ['台灣上空', 'Over Taiwan'],
+    c_pos: ['目前位置', 'Position'], c_look: ['觀測站視角', 'Station look angle'], c_pass: ['24 小時過境', 'Passes in 24 h'],
+    c_np: ['次數', 'Count'], c_mx: ['最高仰角', 'Max elev.'], c_tt: ['可見總時', 'Visible'], c_sun: ['日照狀態', 'Sunlight'],
+    c_q: ['資料品質', 'Data quality'], c_q2: ['TLE 年齡（3 天內綠、7 天內黃）', 'TLE age (green ≤ 3 d, yellow ≤ 7 d)'],
+    c_cj: ['近距離目標', 'Nearby objects'], loading: ['載入中…', 'Loading…'],
+    local: ['本地', 'local'], speed: ['速度 {0} km/s', 'Speed {0} km/s'], near_circ: ['近圓軌道', 'Near-circular'],
+    azr: ['方位 {0}°・距離 {1} km', 'Az {0}° · range {1} km'], lit: ['日照', 'Sunlit'], shadow: ['地影', 'Eclipse'],
+    lit_b: ['日照區', 'In sunlight'], shadow_b: ['地影中', "In Earth's shadow"],
+    exit_at: ['離開地影 {0}（{1} 後）', 'Exits shadow {0} (in {1})'], enter_at: ['進入地影 {0}（{1} 後）', 'Enters shadow {0} (in {1})'],
+    hi_ecl: ['高軌道：地影只在春分、秋分前後', 'High orbit: eclipses only near the equinoxes'],
+    no_enter: ['24 小時內不會進入地影', 'No eclipse in the next 24 h'], no_exit: ['24 小時內不會離開地影', 'Stays in shadow for the next 24 h'],
+    days: ['{0} 天', '{0} d'], mins: ['{0} 分', '{0} min'], mmss: ['{0} 分 {1} 秒', '{0} min {1} s'],
+    always: ['持續可見', 'Always visible'], always_cd: ['— 持續 —', '— CONTINUOUS —'],
+    always_sub: ['高軌道：相對 {0} 幾乎不動，仰角約 {1}°', 'High orbit: nearly fixed relative to {0}, elevation about {1}°'],
+    in_pass: ['過境中・剩餘', 'In pass · remaining'], gt24: ['> 24 小時', '> 24 h'], max_at: ['最高仰角 {0}°（{1}）', 'Max elevation {0}° ({1})'],
+    next: ['距下次過境', 'Next pass in'], next_sub: ['升起 {0}・最高 {1}°', 'Rises {0} · max {1}°'],
+    no_pass: ['24 小時內沒有仰角 ≥ {0}° 的過境', 'No pass above {0}° in the next 24 h'],
+    up_now: ['（已在空中）', '(already up)'], max: ['最高', 'Max'], list_note: ['時間為本地時間；過境門檻仰角 {0}°。', 'Times are local; pass threshold elevation {0}°.'],
+    no_pass_st: ['{0} 在 24 小時內沒有仰角 ≥ {1}° 的過境。', 'No pass above {1}° from {0} in the next 24 h.'],
+    k_aos: ['升起（AOS）', 'Rise (AOS)'], k_max: ['最高仰角', 'Max elevation'], k_los: ['落下（LOS）', 'Set (LOS)'],
+    k_sun: ['離開地影', 'Exit shadow'], k_shadow: ['進入地影', 'Enter shadow'],
+    k_asc: ['升交點（北向過赤道）', 'Ascending node (northbound)'], k_desc: ['降交點（南向過赤道）', 'Descending node (southbound)'],
+    elev: ['仰角 {0}°', 'elev. {0}°'], lon: ['經度 {0}°', 'lon {0}°'], cyl: ['圓柱地影模型', 'Cylindrical shadow model'], no_evt: ['沒有事件。', 'No events.'],
+    cj_fail: ['接近掃描失敗：{0}', 'Proximity scan failed: {0}'], cj_wait: ['全目錄接近掃描中…（第一次約需數秒）', 'Scanning the full catalog… (first run takes a few seconds)'],
+    cj_sub: ['目前接近掃描（≤ {0} km）', 'Current proximity scan (≤ {0} km)'], cj_sub0: ['目前接近掃描', 'Current proximity scan'],
+    cj_none: ['目前沒有其他目標在 {0} km 內。', 'No other object within {0} km right now.'],
+    cj_note: ['取自全目錄接近掃描（目前時刻、前 {0} 對、共 {1} 對）。點一下切換追蹤該目標。', 'From the full-catalog proximity scan (current epoch, top {0} of {1} pairs). Click an object to track it.'],
+    unknown: ['未知', 'Unknown'], tip: ['{0}（{1}）・點一下切換追蹤', '{0} ({1}) · click to track'],
+    ld: ['載入 NORAD {0} …', 'Loading NORAD {0} …'], ld_fail: ['找不到 NORAD {0} 的 TLE：{1}<br>請用左上角搜尋其他衛星', 'No TLE for NORAD {0}: {1}<br>Use the search box at top left to pick another satellite'],
+    sgp4_fail: ['{0}：SGP4 外推失敗（TLE 過舊或已再入）', '{0}: SGP4 propagation failed (TLE too old or object decayed)'],
+    no_match: ['沒有符合的衛星', 'No matching satellites'], pick: ['請用左上角搜尋要追蹤的衛星', 'Use the search box at top left to pick a satellite'],
+    cesium_fail: ['Cesium 載入失敗，請重新整理頁面', 'Failed to load Cesium; please reload the page'],
+    ty_HEO: ['HEO（高橢圓）', 'HEO (highly elliptical)'], ty_GEO: ['GEO／GSO', 'GEO / GSO'], ty_HIGH: ['高軌道', 'High orbit'],
+  };
+  // 資料庫分類值（中文）→ 英文；查不到時顯示原文
+  const VAL_EN = {
+    '美國': 'United States', '俄羅斯/蘇聯': 'Russia / USSR', '中國': 'China', '英國': 'United Kingdom', '法國': 'France', '日本': 'Japan',
+    '印度': 'India', '台灣': 'Taiwan', '韓國': 'South Korea', '以色列': 'Israel', '澳洲': 'Australia', '盧森堡': 'Luxembourg',
+    '德國': 'Germany', '義大利': 'Italy', '加拿大': 'Canada', '西班牙': 'Spain', '巴西': 'Brazil', '阿根廷': 'Argentina', '伊朗': 'Iran',
+    '北韓': 'North Korea', '印尼': 'Indonesia', '土耳其': 'Turkey', '阿聯': 'UAE', '新加坡': 'Singapore', '荷蘭': 'Netherlands',
+    '芬蘭': 'Finland', '瑞典': 'Sweden', '挪威': 'Norway', '國際': 'International', '其他': 'Other', '不明': 'Unknown',
+    '有效載荷': 'Payload', '碎片': 'Debris', '火箭體': 'Rocket body', '不明物體': 'Unknown object',
+    '載人太空站': 'Crewed space station', '技術驗證': 'Technology demonstration', '光學遙測': 'Optical remote sensing',
+    '高分': 'Gaofen', '風雲': 'Fengyun', '其他衛星': 'Other', '中國IoT(天啟/行雲)': 'China IoT (Tianqi / Xingyun)',
+  };
+  const LANG_KEY = 'starlink_lang';
+  let LANG = (() => { try { return localStorage.getItem(LANG_KEY); } catch (e) { return null; } })() || window.SITE_LANG_DEFAULT || 'zh';
+  if (LANG !== 'zh') LANG = 'en';                // 日文等沒有翻譯的語言顯示英文
+  const L = () => (LANG === 'en' ? 1 : 0);
+  const T = (k, ...a) => { const v = I18N[k]; let s = v ? v[L()] : k; a.forEach((x, i) => { s = s.split('{' + i + '}').join(x); }); return s; };
+  const SEP = () => (LANG === 'en' ? ' · ' : '・');
+  const V = v => {                               // 分類值翻譯
+    if (v == null || v === '' || LANG !== 'en') return v;
+    if (VAL_EN[v]) return VAL_EN[v];
+    let m = /^[^\x00-\x7f]+\/(.+)$/.exec(v); if (m) return m[1];                       // 遙感/Yaogan → Yaogan
+    m = /^([<>]?\s*[\d.]+(?:\s*[–-]\s*[\d.]+)?)\s*年$/.exec(v); if (m) return m[1] + ' yr';   // 1–5 年 → 1–5 yr
+    return v;
+  };
   const $ = id => document.getElementById(id);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const pad = n => String(n).padStart(2, '0');
   const wrap180 = x => ((x + 540) % 360) - 180;
+  const stN = st => (LANG === 'en' && st.name_en) || st.name, stS = st => (LANG === 'en' && st.short_en) || st.short;
 
   let viewer, satEnt, nbrPts;
   let SAT = null, REC = null, EL = null;      // EL：TLE 根數
@@ -65,10 +143,10 @@
     const a = Math.cbrt(MU / Math.pow(n * 2 * Math.PI / 86400, 2));
     const per = a * (1 - e) - RE, apo = a * (1 + e) - RE, P = 1440 / n;
     let type = 'LEO';
-    if (e > 0.25) type = 'HEO（高橢圓）';
-    else if (P > 1300 && P < 1600) type = 'GEO／GSO';
+    if (e > 0.25) type = 'HEO';
+    else if (P > 1300 && P < 1600) type = 'GEO';
     else if (apo > 2000 && apo < 30000) type = 'MEO';
-    else if (apo >= 30000) type = '高軌道';
+    else if (apo >= 30000) type = 'HIGH';
     return { epoch, n, e, i: +l2.substr(8, 8), raan: +l2.substr(17, 8), w: +l2.substr(34, 8), M: +l2.substr(43, 8), a, per, apo, P, type };
   }
   function trueAnomaly(s) {          // 瞬時根數的真近點角
@@ -189,7 +267,7 @@
     h.setInputAction(m => {
       const now = performance.now(); if (now - lastPick < 80) return; lastPick = now;
       const p = sc.pick(m.endPosition), d = p && p.id && p.id.norad ? p.id : null;
-      if (d) { tip.textContent = d.name + '（' + d.norad + '）・點一下切換追蹤'; tip.style.left = (m.endPosition.x + 14) + 'px'; tip.style.top = (m.endPosition.y + 10) + 'px'; tip.style.display = 'block'; sc.canvas.style.cursor = 'pointer'; }
+      if (d) { tip.textContent = T('tip', d.name, d.norad); tip.style.left = (m.endPosition.x + 14) + 'px'; tip.style.top = (m.endPosition.y + 10) + 'px'; tip.style.display = 'block'; sc.canvas.style.cursor = 'pointer'; }
       else { tip.style.display = 'none'; sc.canvas.style.cursor = ''; }
     }, Cesium.ScreenSpaceEventType.MOUSE_MOVE);
     h.setInputAction(m => {
@@ -204,7 +282,7 @@
     STATIONS.forEach((st, i) => {
       const pos = Cesium.Cartesian3.fromDegrees(st.lon, st.lat, (st.h_km || 0) * 1000);
       viewer.entities.add({ position: pos, point: { pixelSize: 6, color: Cesium.Color.fromCssColorString('#c9d65a'), outlineColor: Cesium.Color.BLACK, outlineWidth: 1 },
-        label: { text: st.short, font: '11px "Microsoft JhengHei"', fillColor: Cesium.Color.fromCssColorString('#c9d65a'), outlineColor: Cesium.Color.BLACK, outlineWidth: 3,
+        label: { text: new Cesium.CallbackProperty(() => stS(st), false), font: '11px "Microsoft JhengHei"', fillColor: Cesium.Color.fromCssColorString('#c9d65a'), outlineColor: Cesium.Color.BLACK, outlineWidth: 3,
           style: Cesium.LabelStyle.FILL_AND_OUTLINE, pixelOffset: new Cesium.Cartesian2(0, 14 + 12 * i), distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, 2.5e7) } });
       viewer.entities.add({ polyline: {
         positions: new Cesium.CallbackProperty(() => CUR ? [pos, cart(CUR.ecf)] : [], false),
@@ -270,69 +348,69 @@
   const fmtT = ms => { const d = new Date(ms); return pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds()); };
   const fmtDT = ms => { const d = new Date(ms); return pad(d.getMonth() + 1) + '/' + pad(d.getDate()) + ' ' + fmtT(ms); };
   const dur = ms => { ms = Math.max(0, ms); const s = Math.floor(ms / 1000); return pad(Math.floor(s / 3600)) + ':' + pad(Math.floor(s / 60) % 60) + ':' + pad(s % 60); };
-  const mmss = ms => { const s = Math.round(ms / 1000); return Math.floor(s / 60) + ' 分 ' + pad(s % 60) + ' 秒'; };
+  const mmss = ms => { const s = Math.round(ms / 1000); return T('mmss', Math.floor(s / 60), pad(s % 60)); };
 
   function ui(d, s) {
     const t = d.getTime(), iso = d.toISOString();
-    $('cdate').textContent = iso.slice(0, 10) + '・本地 ' + fmtT(t);
+    $('cdate').textContent = iso.slice(0, 10) + SEP() + T('local') + ' ' + fmtT(t);
     $('ctime').textContent = iso.slice(11, 19) + 'Z';
     const live = viewer.clock.multiplier === 1 && Math.abs(t - Date.now()) < 5000;
     document.querySelectorAll('#mode button').forEach(b => b.classList.toggle('on', live ? b.dataset.m === '1' : (+b.dataset.m === viewer.clock.multiplier && b.dataset.m !== '1')));
-    if (!live && viewer.clock.multiplier === 1) document.querySelector('#mode .live').textContent = '● 回到即時'; else document.querySelector('#mode .live').textContent = '● 即時';
+    document.querySelector('#mode .live').textContent = T(!live && viewer.clock.multiplier === 1 ? 'back_live' : 'live');
 
     const sp = Math.hypot(s.vel.x, s.vel.y, s.vel.z);
     $('k_alt').textContent = s.alt.toFixed(1) + ' km';
     $('k_ll').textContent = Math.abs(s.lat).toFixed(3) + '°' + (s.lat >= 0 ? 'N' : 'S') + '  ' + Math.abs(s.lon).toFixed(3) + '°' + (s.lon >= 0 ? 'E' : 'W');
-    $('k_v').textContent = '速度 ' + sp.toFixed(3) + ' km/s';
+    $('k_v').textContent = T('speed', sp.toFixed(3));
     const nu = trueAnomaly(s);
-    $('e_nu').textContent = nu == null ? '近圓軌道' : nu.toFixed(1) + '°';
+    $('e_nu').textContent = nu == null ? T('near_circ') : nu.toFixed(1) + '°';
 
     const lk = s.looks[STI], st = STATIONS[STI];
     if (lk) {
       $('k_el').textContent = lk.el.toFixed(1) + '°';
       $('k_el').className = 'big' + (lk.el >= MASK ? ' y' : '');
-      $('k_az').textContent = '方位 ' + lk.az.toFixed(1) + '°・距離 ' + Math.round(lk.range).toLocaleString() + ' km';
-      $('k_st').textContent = st.short;
+      $('k_az').textContent = T('azr', lk.az.toFixed(1), Math.round(lk.range).toLocaleString());
+      $('k_st').textContent = stS(st);
       const e = Math.max(0, Math.min(90, lk.el));
       if (e <= 0) $('g_el').setAttribute('d', '');
       else { const th = Math.PI - e / 90 * Math.PI; $('g_el').setAttribute('d', 'M6 36 A26 26 0 0 1 ' + (32 + 26 * Math.cos(th)).toFixed(2) + ' ' + (36 - 26 * Math.sin(th)).toFixed(2)); }
     }
     const lit = sunlit(s.eci, d);
-    $('k_sun').textContent = lit ? '日照' : '地影';
+    $('k_sun').textContent = T(lit ? 'lit' : 'shadow');
     $('k_sun').className = 'big' + (lit ? ' y' : '');
-    $('b_sun').textContent = lit ? '日照區' : '地影中';
+    $('b_sun').textContent = T(lit ? 'lit_b' : 'shadow_b');
     const nx = SCAN && SCAN.evts.find(e => e.t > t && (e.k === 'sun' || e.k === 'shadow'));
-    $('k_sun2').textContent = nx ? (nx.k === 'sun' ? '離開地影 ' : '進入地影 ') + fmtT(nx.t) + '（' + dur(nx.t - t) + ' 後）' : (EL.P > 600 ? '高軌道：地影只在春分、秋分前後' : lit ? '24 小時內不會進入地影' : '24 小時內不會離開地影');
+    $('k_sun2').textContent = nx ? T(nx.k === 'sun' ? 'exit_at' : 'enter_at', fmtT(nx.t), dur(nx.t - t)) : T(EL.P > 600 ? 'hi_ecl' : lit ? 'no_enter' : 'no_exit');
 
     const age = (t - EL.epoch.getTime()) / 86400000;
-    $('k_age').textContent = age.toFixed(1) + ' 天';
+    $('k_age').textContent = T('days', age.toFixed(1));
     $('k_age').className = 'big ' + (age < 3 ? 'g' : age < 7 ? 'o' : 'r');
-    $('b_age').textContent = age.toFixed(1) + ' 天';
+    $('b_age').textContent = T('days', age.toFixed(1));
 
     // 過境倒數
     if (SCAN) {
       const inP = SCAN.passes.find(p => (p.aos == null || p.aos <= t) && (p.los == null || p.los > t));
       const nextP = SCAN.passes.find(p => p.aos != null && p.aos > t);
       if (inP && inP.aos == null && inP.los == null) {
-        $('cdlbl').textContent = '持續可見'; $('cd').textContent = '— 持續 —'; $('cd').className = 'in';
-        $('cdsub').textContent = '高軌道：相對 ' + st.short + ' 幾乎不動，仰角約 ' + (lk ? lk.el.toFixed(1) : '—') + '°';
+        $('cdlbl').textContent = T('always'); $('cd').textContent = T('always_cd'); $('cd').className = 'in';
+        $('cdsub').textContent = T('always_sub', stS(st), lk ? lk.el.toFixed(1) : '—');
       } else if (inP) {
-        $('cdlbl').textContent = '過境中・剩餘'; $('cd').className = 'in';
-        $('cd').textContent = inP.los ? dur(inP.los - t) : '> 24 小時';
-        $('cdsub').textContent = '最高仰角 ' + inP.max.toFixed(1) + '°（' + fmtT(inP.tmax) + '）';
+        $('cdlbl').textContent = T('in_pass'); $('cd').className = 'in';
+        $('cd').textContent = inP.los ? dur(inP.los - t) : T('gt24');
+        $('cdsub').textContent = T('max_at', inP.max.toFixed(1), fmtT(inP.tmax));
       } else if (nextP) {
-        $('cdlbl').textContent = '距下次過境'; $('cd').className = '';
+        $('cdlbl').textContent = T('next'); $('cd').className = '';
         $('cd').textContent = dur(nextP.aos - t);
-        $('cdsub').textContent = '升起 ' + fmtDT(nextP.aos) + '・最高 ' + nextP.max.toFixed(1) + '°';
+        $('cdsub').textContent = T('next_sub', fmtDT(nextP.aos), nextP.max.toFixed(1));
       } else {
-        $('cdlbl').textContent = '距下次過境'; $('cd').className = ''; $('cd').textContent = '--:--:--';
-        $('cdsub').textContent = '24 小時內沒有仰角 ≥ ' + MASK + '° 的過境';
+        $('cdlbl').textContent = T('next'); $('cd').className = ''; $('cd').textContent = '--:--:--';
+        $('cdsub').textContent = T('no_pass', MASK);
       }
       const fut = SCAN.passes.filter(p => (p.los == null || p.los > t) && (p.aos == null || p.aos < t + 86400000));
       $('k_np').textContent = fut.length;
       $('k_mx').textContent = fut.length ? Math.max.apply(null, fut.map(p => p.max)).toFixed(0) + '°' : '—';
       const tot = fut.reduce((a, p) => a + ((p.los || t + 86400000) - Math.max(p.aos || t, t)), 0);
-      $('k_tt').textContent = fut.length ? Math.round(tot / 60000) + ' 分' : '—';
+      $('k_tt').textContent = fut.length ? T('mins', Math.round(tot / 60000)) : '—';
       // 列表的過去／未來樣式
       document.querySelectorAll('#tab_pass .it,#tab_evt .it').forEach(el => el.classList.toggle('past', +el.dataset.end < t));
       if (wantScroll) { wantScroll = false; ['tab_pass', 'tab_evt'].forEach(scrollTab); }
@@ -345,17 +423,17 @@
     $('tab_pass').innerHTML = SCAN.passes.length ? SCAN.passes.map(p => {
       const always = p.aos == null && p.los == null;
       return '<div class="it" data-end="' + (p.los || 9e15) + '"><span class="ic" style="background:' + (p.max >= 45 ? '#c9d65a' : '#7d8794') + '"></span><div class="m"><b>' +
-        (always ? '持續可見' : (p.aos ? fmtDT(p.aos) : '（已在空中）') + ' → ' + (p.los ? fmtT(p.los) : '…')) + '</b><span>' + esc(st.short) +
-        (p.aos && p.los ? '・' + mmss(p.los - p.aos) : '') + '</span></div><div class="r">最高<br><b style="color:#f0f3f6">' + p.max.toFixed(1) + '°</b></div></div>';
-    }).join('') + '<div class="empty">時間為本地時間；過境門檻仰角 ' + MASK + '°。</div>'
-      : '<div class="empty">' + esc(st.short) + ' 在 24 小時內沒有仰角 ≥ ' + MASK + '° 的過境。</div>';
-    const K = { aos: ['升起（AOS）', '#c9d65a'], max: ['最高仰角', '#f0f3f6'], los: ['落下（LOS）', '#7d8794'], sun: ['離開地影', '#f2a73b'],
-      shadow: ['進入地影', '#3b4452'], asc: ['升交點（北向過赤道）', '#4fd1ff'], desc: ['降交點（南向過赤道）', '#2f6f8a'] };
+        (always ? T('always') : (p.aos ? fmtDT(p.aos) : T('up_now')) + ' → ' + (p.los ? fmtT(p.los) : '…')) + '</b><span>' + esc(stS(st)) +
+        (p.aos && p.los ? SEP() + mmss(p.los - p.aos) : '') + '</span></div><div class="r">' + T('max') + '<br><b style="color:#f0f3f6">' + p.max.toFixed(1) + '°</b></div></div>';
+    }).join('') + '<div class="empty">' + T('list_note', MASK) + '</div>'
+      : '<div class="empty">' + T('no_pass_st', esc(stS(st)), MASK) + '</div>';
+    const K = { aos: [T('k_aos'), '#c9d65a'], max: [T('k_max'), '#f0f3f6'], los: [T('k_los'), '#7d8794'], sun: [T('k_sun'), '#f2a73b'],
+      shadow: [T('k_shadow'), '#3b4452'], asc: [T('k_asc'), '#4fd1ff'], desc: [T('k_desc'), '#2f6f8a'] };
     $('tab_evt').innerHTML = SCAN.evts.length ? SCAN.evts.map(e => {
       const k = K[e.k];
-      const sub = e.p ? esc(st.short) + '・仰角 ' + (e.k === 'max' ? e.p.max.toFixed(1) : MASK) + '°' : (e.k === 'asc' || e.k === 'desc' ? '經度 ' + stateAt(new Date(e.t)).lon.toFixed(1) + '°' : '圓柱地影模型');
+      const sub = e.p ? esc(stS(st)) + SEP() + T('elev', e.k === 'max' ? e.p.max.toFixed(1) : MASK) : (e.k === 'asc' || e.k === 'desc' ? T('lon', stateAt(new Date(e.t)).lon.toFixed(1)) : T('cyl'));
       return '<div class="it" data-end="' + e.t + '"><span class="ic" style="background:' + k[1] + '"></span><div class="m"><b>' + k[0] + '</b><span>' + sub + '</span></div><div class="r">' + fmtDT(e.t) + '</div></div>';
-    }).join('') : '<div class="empty">沒有事件。</div>';
+    }).join('') : '<div class="empty">' + T('no_evt') + '</div>';
     wantScroll = true;
   }
 
@@ -367,8 +445,8 @@
 
   function renderConj() {
     const box = $('tab_conj');
-    if (CONJ_ERR) { box.innerHTML = '<div class="empty">接近掃描失敗：' + esc(CONJ_ERR) + '</div>'; $('k_cj').textContent = '—'; return; }
-    if (!CONJ) { box.innerHTML = '<div class="empty">全目錄接近掃描中…（第一次約需數秒）</div>'; $('k_cj').textContent = '…'; return; }
+    if (CONJ_ERR) { box.innerHTML = '<div class="empty">' + T('cj_fail', esc(CONJ_ERR)) + '</div>'; $('k_cj').textContent = '—'; return; }
+    if (!CONJ) { box.innerHTML = '<div class="empty">' + T('cj_wait') + '</div>'; $('k_cj').textContent = '…'; return; }
     if (!SAT) return;
     const id = SAT.norad_id;
     const mine = (CONJ.pairs || []).filter(p => p.primary_norad === id || p.secondary_norad === id).map(p => {
@@ -378,11 +456,11 @@
     const RC = { RED: '#ff3b30', AMBER: '#f2a73b', GREEN: '#3fb950' };
     $('k_cj').textContent = mine.length;
     $('k_cj').className = 'big' + (mine.some(m => m.risk === 'RED') ? ' r' : mine.length ? ' o' : '');
-    $('k_cj2').textContent = '目前接近掃描（≤ ' + CONJ.threshold_km + ' km）';
+    $('k_cj2').textContent = T('cj_sub', CONJ.threshold_km);
     box.innerHTML = (mine.length ? mine.map(m => '<div class="it click" data-n="' + m.norad + '"><span class="ic" style="background:' + (RC[m.risk] || '#7d8794') + '"></span><div class="m"><b>' +
-      esc(m.name) + '</b><span>' + m.norad + '・' + esc(m.purpose || '') + '・Pc ' + esc(m.pc) + '</span></div><div class="r"><b style="color:#f0f3f6">' + m.miss.toFixed(2) + ' km</b><br>›</div></div>').join('')
-      : '<div class="empty">目前沒有其他目標在 ' + CONJ.threshold_km + ' km 內。</div>') +
-      '<div class="empty">取自全目錄接近掃描（目前時刻、前 ' + (CONJ.max_pairs || '') + ' 對、共 ' + CONJ.count + ' 對）。點一下切換追蹤該目標。</div>';
+      esc(m.name) + '</b><span>' + [m.norad, esc(V(m.purpose) || ''), 'Pc ' + esc(m.pc)].join(SEP()) + '</span></div><div class="r"><b style="color:#f0f3f6">' + m.miss.toFixed(2) + ' km</b><br>›</div></div>').join('')
+      : '<div class="empty">' + T('cj_none', CONJ.threshold_km) + '</div>') +
+      '<div class="empty">' + T('cj_note', CONJ.max_pairs || '', CONJ.count) + '</div>';
     box.querySelectorAll('.it.click').forEach(el => el.onclick = () => load(+el.dataset.n));
   }
 
@@ -391,24 +469,24 @@
     $('sname').innerHTML = esc(s.name) + '<small>' + s.norad_id + '</small>';
     $('chipn').textContent = s.name;
     const red = s.country === '中國';
-    $('flag').textContent = s.country || '未知';
+    $('flag').textContent = V(s.country) || T('unknown');
     $('flag').className = red ? 'red' : 'gray';
     $('e_epoch').textContent = e.epoch.toISOString().slice(0, 16).replace('T', ' ') + 'Z';
-    $('e_type').textContent = e.type;
+    $('e_type').textContent = I18N['ty_' + e.type] ? T('ty_' + e.type) : e.type;
     $('e_n').textContent = e.n.toFixed(4);
     $('e_e').textContent = e.e.toFixed(4);
     $('e_i').textContent = e.i.toFixed(2) + '°';
     $('e_raan').textContent = e.raan.toFixed(1) + '°';
     $('e_w').textContent = e.w.toFixed(1) + '°';
-    $('e_p').textContent = e.P.toFixed(1) + ' 分';
+    $('e_p').textContent = T('mins', e.P.toFixed(1));
     $('e_pa').textContent = Math.round(e.per) + '／' + Math.round(e.apo) + ' km';
-    $('b_pur').textContent = s.purpose || '—';
-    $('b_era').textContent = s.era || '—';
-    $('b_con').textContent = s.constellation || '—';
+    $('b_pur').textContent = V(s.purpose) || '—';
+    $('b_era').textContent = V(s.era) || '—';
+    $('b_con').textContent = V(s.constellation) || '—';
     $('tle').textContent = s.line1 + '\n' + s.line2;
     $('lk_track').href = '/track?norad=' + s.norad_id;
     $('lk_orbit').href = '/orbit?norad=' + s.norad_id;
-    document.title = s.name + ' — 衛星追蹤';
+    document.title = T('title_sat', s.name);
   }
 
   // 鄰近衛星：同星座（有星座時）或同國別的酬載
@@ -431,15 +509,15 @@
   async function load(id) {
     id = +id;
     if (!id) return;
-    $('load').style.display = 'flex'; $('load').textContent = '載入 NORAD ' + id + ' …';
+    $('load').style.display = 'flex'; $('load').textContent = T('ld', id);
     let j;
     try {
       const r = await fetch('/api/sat_tle?norad_id=' + id);
       j = await r.json();
       if (!r.ok || j.error) throw new Error(j.error || r.status);
-    } catch (e) { $('load').innerHTML = '找不到 NORAD ' + id + ' 的 TLE：' + esc(e.message) + '<br>請用左上角搜尋其他衛星'; setTimeout(() => { $('load').style.display = 'none'; }, 3500); return; }
+    } catch (e) { $('load').innerHTML = T('ld_fail', id, esc(e.message)); setTimeout(() => { $('load').style.display = 'none'; }, 3500); return; }
     const rec = satellite.twoline2satrec(j.line1, j.line2);
-    if (!stateAt(clockDate(), rec)) { $('load').textContent = j.name + '：SGP4 外推失敗（TLE 過舊或已再入）'; setTimeout(() => { $('load').style.display = 'none'; }, 3500); return; }
+    if (!stateAt(clockDate(), rec)) { $('load').textContent = T('sgp4_fail', j.name); setTimeout(() => { $('load').style.display = 'none'; }, 3500); return; }
     SAT = j; REC = rec; EL = parseTle(j.line1, j.line2);
     history.replaceState(null, '', '/tracker?norad=' + id);
     viewer.trackedEntity = undefined; $('b_lock').classList.remove('on');
@@ -469,8 +547,8 @@
       if (v.length < 2) { box.style.display = 'none'; return; }
       timer = setTimeout(() => fetch('/api/search?q=' + encodeURIComponent(v)).then(r => r.json()).then(j => {
         results = j.results || [];
-        box.innerHTML = results.length ? results.map(r => '<div data-n="' + r.norad_id + '"><span class="n">' + r.norad_id + '</span><span>' + esc(r.name) + '</span><span class="c" style="color:' + (r.country === '中國' ? '#ff3b30' : '') + '">' + esc(r.country || '') + '</span></div>').join('')
-          : '<div style="cursor:default;color:#7d8794">沒有符合的衛星</div>';
+        box.innerHTML = results.length ? results.map(r => '<div data-n="' + r.norad_id + '"><span class="n">' + r.norad_id + '</span><span>' + esc(r.name) + '</span><span class="c" style="color:' + (r.country === '中國' ? '#ff3b30' : '') + '">' + esc(V(r.country) || '') + '</span></div>').join('')
+          : '<div style="cursor:default;color:#7d8794">' + T('no_match') + '</div>';
         box.style.display = 'block';
         box.querySelectorAll('div[data-n]').forEach(el => el.onclick = () => { box.style.display = 'none'; q.value = ''; load(+el.dataset.n); });
       }).catch(() => {}), 250);
@@ -503,7 +581,31 @@
     };
     $('b_earth').onclick = () => { viewer.trackedEntity = undefined; $('b_lock').classList.remove('on'); flyEarth(); };
     $('b_tw').onclick = () => { viewer.trackedEntity = undefined; $('b_lock').classList.remove('on'); viewer.camera.flyTo({ destination: Cesium.Cartesian3.fromDegrees(121, 23.7, 9e6), duration: 1.2 }); };
-    $('maskv').textContent = MASK;
+    document.querySelectorAll('#lang button').forEach(b => b.onclick = () => setLang(b.dataset.l));
+    applyLang();
+  }
+
+  // 套用語言到靜態文字（data-i18n／data-i18n-title／data-i18n-ph）
+  function applyLang() {
+    document.documentElement.lang = LANG === 'en' ? 'en' : 'zh-TW';
+    document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = T(el.dataset.i18n); });
+    document.querySelectorAll('[data-i18n-title]').forEach(el => { el.title = T(el.dataset.i18nTitle); });
+    document.querySelectorAll('[data-i18n-ph]').forEach(el => { el.placeholder = T(el.dataset.i18nPh); });
+    document.querySelectorAll('#mode button[data-m]').forEach(b => { if (b.dataset.m !== '1') b.title = T('ff_t', b.dataset.m); });
+    document.querySelectorAll('#lang button').forEach(b => b.classList.toggle('on', b.dataset.l === LANG));
+    $('stlbl').textContent = T('st_lbl', MASK);
+    if (!SAT) document.title = T('title');
+  }
+  function setLang(l) {
+    LANG = l === 'en' ? 'en' : 'zh';
+    try { localStorage.setItem(LANG_KEY, LANG); } catch (e) { /* 私密模式 */ }
+    applyLang();
+    if (STATIONS.length) fillStations();
+    if (SAT) { renderLeft(); renderLists(); renderConj(); }
+    if (CUR) ui(clockDate(), CUR);
+  }
+  function fillStations() {
+    $('stsel').innerHTML = STATIONS.map((s, i) => '<option value="' + i + '"' + (i === STI ? ' selected' : '') + '>' + esc(stN(s)) + '</option>').join('');
   }
 
   async function main() {
@@ -511,18 +613,22 @@
     initUi();
     try {
       const c = await fetch('/api/mission/config').then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
-      STATIONS = (c.stations || []).map(s => Object.assign({}, s, { short: s.name.replace(/（.*?）/g, '').replace(/^國立中央大學\s*/, '中大 ').trim() }));
+      STATIONS = (c.stations || []).map(s => {
+        const d = DEFAULT_STATIONS.find(x => x.id === s.id);          // 同 id 的預設站沿用英文名
+        return Object.assign({}, s, { short: s.name.replace(/（.*?）/g, '').replace(/^國立中央大學\s*/, '中大 ').trim() },
+          d && s.name === d.name ? { name_en: d.name_en, short_en: d.short_en } : {});
+      });
     } catch (e) { /* 沒有任務規劃設定 */ }
     if (!STATIONS.length) STATIONS = DEFAULT_STATIONS.slice();
-    $('stsel').innerHTML = STATIONS.map((s, i) => '<option value="' + i + '">' + esc(s.name) + '</option>').join('');
+    fillStations();
     stationEntities();
     renderConj();
     fetch('/api/conjunctions?threshold_km=50&max_pairs=2000').then(r => r.json()).then(j => { if (j.error) throw new Error(j.error); CONJ = j; renderConj(); })
       .catch(e => { CONJ_ERR = e.message; renderConj(); });
     const p = new URLSearchParams(location.search);
     await load(p.get('norad') || p.get('id') || 25544);
-    if (!SAT) { $('load').style.display = 'flex'; $('load').textContent = '請用左上角搜尋要追蹤的衛星'; setTimeout(() => { $('load').style.display = 'none'; }, 2500); }
+    if (!SAT) { $('load').style.display = 'flex'; $('load').textContent = T('pick'); setTimeout(() => { $('load').style.display = 'none'; }, 2500); }
   }
   if (window.Cesium) main();
-  else if (typeof window.loadCesium === 'function') window.loadCesium(main, () => { $('load').textContent = 'Cesium 載入失敗，請重新整理頁面'; });
+  else if (typeof window.loadCesium === 'function') window.loadCesium(main, () => { $('load').textContent = T('cesium_fail'); });
 })();

@@ -62,3 +62,11 @@ def test_verification_env(client, monkeypatch):
     monkeypatch.setenv("GOOGLE_SITE_VERIFICATION", "abc123")
     html = client.get("/tracker").get_data(as_text=True)
     assert '<meta name="google-site-verification" content="abc123">' in html
+
+
+def test_https_behind_proxy(client):
+    # HF 代理以 http 轉進來、不帶 X-Forwarded-Proto：對外網址仍應為 https
+    body = client.get("/robots.txt", base_url="http://x.hf.space").get_data(as_text=True)
+    assert "Sitemap: https://x.hf.space/sitemap.xml" in body
+    body = client.get("/robots.txt", base_url="http://127.0.0.1:5013").get_data(as_text=True)
+    assert "Sitemap: http://127.0.0.1:5013/sitemap.xml" in body

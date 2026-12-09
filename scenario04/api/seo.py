@@ -81,9 +81,11 @@ _NOINDEX_PREFIXES = ("/api/", "/cesium/", "/static/")
 
 
 def _base() -> str:
-    """對外網址根（HF 代理下為 https）。"""
-    proto = request.headers.get("X-Forwarded-Proto", request.scheme).split(",")[0].strip()
-    return f"{proto}://{request.host}"
+    """對外網址根。HF 代理不帶 X-Forwarded-Proto（Flask 看到的是 http），故非本機一律 https。"""
+    host = request.host
+    local = host.split(":")[0] in ("localhost", "127.0.0.1", "::1", "[::1]")
+    proto = request.headers.get("X-Forwarded-Proto", "").split(",")[0].strip() or ("http" if local else "https")
+    return f"{proto}://{host}"
 
 
 def _story(sid: str) -> dict | None:

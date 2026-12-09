@@ -178,9 +178,14 @@
     if (f || row.length) { row.push(f); rows.push(row); }
     return rows.filter(function (r) { return r.some(function (x) { return x.trim(); }); });
   }
+  function readTextAuto(f) {  // Excel 預設「CSV（逗號分隔）」在中文 Windows 是 Big5：非合法 UTF-8 就改用 Big5 解碼
+    return f.arrayBuffer().then(function (b) {
+      try { return new TextDecoder('utf-8', { fatal: true }).decode(b); } catch (e) { return new TextDecoder('big5').decode(b); }
+    });
+  }
   function importAttrs(inp) {
     var file = inp.files && inp.files[0]; if (!file) return;
-    file.text().then(function (text) {
+    readTextAuto(file).then(function (text) {
       var rows = parseCsv(text); inp.value = '';
       if (!rows.length) { msg('attr-msg', '檔案是空的'); return; }
       var h = rows[0].map(function (x) { return x.trim().toUpperCase(); });

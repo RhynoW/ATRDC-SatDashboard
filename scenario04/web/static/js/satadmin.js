@@ -415,7 +415,12 @@
   }
 
   // ── 備份 ──
-  function readFile(id) { var f = $(id).files[0]; if (!f) return Promise.reject(new Error('請先選擇檔案')); return f.text(); }
+  function readTextAuto(f) {  // Excel 預設「CSV（逗號分隔）」在中文 Windows 是 Big5：非合法 UTF-8 就改用 Big5 解碼
+    return f.arrayBuffer().then(function (b) {
+      try { return new TextDecoder('utf-8', { fatal: true }).decode(b); } catch (e) { return new TextDecoder('big5').decode(b); }
+    });
+  }
+  function readFile(id) { var f = $(id).files[0]; if (!f) return Promise.reject(new Error('請先選擇檔案')); return readTextAuto(f); }
   function importCsv() {
     readFile('csvfile').then(function (t) {
       var r = S.importCsv(t, {});

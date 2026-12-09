@@ -168,9 +168,14 @@
   }
 
   // ── 匯入匯出 ──
+  function readTextAuto(f) {  // Excel 預設「CSV（逗號分隔）」在中文 Windows 是 Big5：非合法 UTF-8 就改用 Big5 解碼
+    return f.arrayBuffer().then(function (b) {
+      try { return new TextDecoder('utf-8', { fatal: true }).decode(b); } catch (e) { return new TextDecoder('big5').decode(b); }
+    });
+  }
   function importCsv() {
     var f = $('io-file').files[0], txt = $('io-text').value.trim(), kind = $('io-kind').value || null;
-    (f ? f.text() : Promise.resolve(txt)).then(function (t) {
+    (f ? readTextAuto(f) : Promise.resolve(txt)).then(function (t) {
       if (!t) throw new Error('請選擇檔案或貼上 CSV');
       var p = M.fromCsv(t, kind);
       if (p.error) throw new Error(p.error);

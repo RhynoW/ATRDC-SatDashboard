@@ -122,9 +122,9 @@ hr{display:none}
 </div>
 </nav>
 <main>
-<h1 id="atrdc-satdashboard-v024">ATRDC SatDashboard 操作手冊（v0.2.4）</h1>
+<h1 id="atrdc-satdashboard-v030">ATRDC SatDashboard 操作手冊（v0.3.0）</h1>
 <blockquote>
-<p>適用版本：Rust 單機版 v0.2.4（2026-12-09）與線上網頁版。
+<p>適用版本：Rust 單機版 v0.3.0（2026-12-09）與線上網頁版。
 PDF 版：網址 <code>/manual.pdf</code>（手冊頁左上角「⬇ 下載 PDF 版」），目錄、章節互相參照與外部網址都可點選，左側書籤可跳到各節。
 對象：第一次使用本系統的分析人員；不需要寫程式。</p>
 </blockquote>
@@ -510,7 +510,7 @@ PDF 版：網址 <code>/manual.pdf</code>（手冊頁左上角「⬇ 下載 PDF 
 <li>結果表列出名稱、Space-Track 原名、國際編號、TLE 曆元、國別／用途、所屬群組與狀態標籤（已再入、TLE 停更）。所屬群組標籤後的 <strong>✕</strong> 可把衛星從該群組移除（編輯者以上），例如按「加入群組」加入正式群組後，再按「未分類」的 ✕。</li>
 <li>按「更名」輸入自訂名稱與備註後儲存；原名保留，按「還原」即恢復。單機版約 1 秒後全系統（地球儀、搜尋、報表）改用新名稱；線上版只套用在衛星管理與過頂預報的輸出。</li>
 <li>「列出重複名稱」找出 OBJECT A、TBA - TO BE ASSIGNED 等同名衛星，可勾選排除碎片與火箭殘骸；點名稱列出全部 NORAD。</li>
-<li>CSV 批次匯入：欄位 <code>norad_id,name,group,note</code>。<strong>只需列出要修改的衛星</strong>，依 NORAD 編號逐筆套用，不必先匯出全部資料；沒列到的衛星不受影響。name 空白＝不改名；note 空白＝保留原備註（有填才取代）；group 只會加入、不會從原群組移除（移除請用上述 ✕ 或「群組分類」）；group 以「/」分層（例：<code>PRC偵察衛星/光學</code>），沒有的群組自動建立。Excel 請另存為「CSV UTF-8」。</li>
+<li>CSV 批次匯入：欄位 <code>norad_id,name,group,note</code>。<strong>只需列出要修改的衛星</strong>，依 NORAD 編號逐筆套用，不必先匯出全部資料；沒列到的衛星不受影響。name 空白＝不改名；note 空白＝保留原備註（有填才取代）；group 只會加入、不會從原群組移除（移除請用上述 ✕ 或「群組分類」）；group 以「/」分層（例：<code>PRC偵察衛星/光學</code>），沒有的群組自動建立。Excel 存成「CSV（逗號分隔）」或「CSV UTF-8」皆可（自動辨識 Big5／UTF-8）。</li>
 </ol>
 <h3 id="2-object-abc">2. 建議名稱（OBJECT A/B/C…）</h3>
 <p>新發射的衛星常以「OBJECT A、B、C…」編目，正式名稱要等 Space-Track 公布。建議名稱依可靠度提出候選名稱：</p>
@@ -1240,6 +1240,11 @@ SmartScreen 擋下時按「其他資訊」→「仍要執行」。公司電腦�
 </tr>
 </thead>
 <tbody>
+<tr>
+<td>v0.3.0</td>
+<td>2026-12-09</td>
+<td>版號升為 0.3.0，彙整 v0.2.x 系列；v0.2.5 起 CSV 匯入（衛星管理、過頂預報屬性、觀測紀錄）自動辨識 Big5／UTF-8，Excel 預設存檔不再造成中文亂碼；Windows 10 啟動視窗不再出現色碼字元</td>
+</tr>
 <tr>
 <td>v0.2.4</td>
 <td>2026-12-09</td>

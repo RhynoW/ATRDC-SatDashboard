@@ -110,7 +110,7 @@ body.ro .edit-only{display:none!important}
   <section class="tab" id="t-io">
     <div class="card edit-only">
       <h2>匯入 CSV</h2>
-      <div class="muted" style="margin-bottom:8px">依標題列自動判斷種類（含 <code>line1</code>＝軌道解、<code>station</code>／<code>time</code>＝觀測紀錄、<code>lat</code>＝地面 POI、<code>norad</code>＋<code>name</code>＝身分主張）。觀測紀錄的觀測站需先建好地面 POI。Excel 請另存為「CSV UTF-8」。</div>
+      <div class="muted" style="margin-bottom:8px">依標題列自動判斷種類（含 <code>line1</code>＝軌道解、<code>station</code>／<code>time</code>＝觀測紀錄、<code>lat</code>＝地面 POI、<code>norad</code>＋<code>name</code>＝身分主張）。觀測紀錄的觀測站需先建好地面 POI。Excel 存成「CSV（逗號分隔）」或「CSV UTF-8」皆可（自動辨識 Big5／UTF-8）。</div>
       <div class="row"><label class="muted">種類</label><select id="io-kind"><option value="">自動判斷</option><option value="pois">地面 POI</option><option value="observations">觀測紀錄</option><option value="orbits">軌道解</option><option value="claims">身分主張</option></select>
         <input type="file" id="io-file" accept=".csv,text/csv"/><button class="pri" onclick="OBS.importCsv()">匯入</button><span id="io-msg" class="msg"></span></div>
       <textarea id="io-text" placeholder="或直接貼上 CSV 文字（含標題列）"></textarea>

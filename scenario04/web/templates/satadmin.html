@@ -179,7 +179,7 @@ body.ro .edit-only{display:none!important}
   <section class="tab" id="t-backup">
     <div class="card">
       <h2>CSV（與單機版相同格式）</h2>
-      <div class="muted" style="margin-bottom:8px">欄位：<code>norad_id,name,group,note</code>。只需列出要修改的衛星，依 NORAD 編號套用。name 空白＝不改名；note 空白＝保留原備註；group 只會加入、不會從原群組移除（移除請用查詢結果群組標籤的 ✕ 或「群組分類」）；group 以「/」分層（例：<code>PRC偵察衛星/光學</code>），沒有的群組會自動建立。Excel 請另存為「CSV UTF-8」。</div>
+      <div class="muted" style="margin-bottom:8px">欄位：<code>norad_id,name,group,note</code>。只需列出要修改的衛星，依 NORAD 編號套用。name 空白＝不改名；note 空白＝保留原備註；group 只會加入、不會從原群組移除（移除請用查詢結果群組標籤的 ✕ 或「群組分類」）；group 以「/」分層（例：<code>PRC偵察衛星/光學</code>），沒有的群組會自動建立。Excel 存成「CSV（逗號分隔）」或「CSV UTF-8」皆可（自動辨識 Big5／UTF-8）。</div>
       <div class="row"><input type="file" id="csvfile" accept=".csv,text/csv"/><button class="pri" onclick="SA.importCsv()">匯入 CSV</button>
         <button onclick="SA.exportCsv()">匯出 CSV</button><span id="csv-msg" class="msg"></span></div>
     </div>

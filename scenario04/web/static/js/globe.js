@@ -5,7 +5,7 @@
 // ═══════════════════════════════════════════════════════════════════════════════
 const GLOBE_I18N = {
   zh: {
-    doc_title: '太空態勢儀表板 — 進階版 04-adv01（向量化 SGP4 + 近距離掃描 + 搜尋）',
+    doc_title: '太空態勢儀表板 SatDashboard — 3D 衛星即時位置、接近分析與過頂預報',
     app_title: '太空態勢儀表板（進階版）',
     lbl_total: '追蹤物件', lbl_payload: '有效載荷', lbl_debris: '碎片', lbl_rocket: '火箭體',
     lbl_new: '近 1 年', lbl_conj: '近距離配對',
@@ -50,7 +50,7 @@ const GLOBE_I18N = {
     o6_about: 'ℹ️ 關於此功能',
   },
   en: {
-    doc_title: 'Space Situational Awareness Dashboard — Advanced 04-adv01 (Vectorized SGP4 + Proximity Scan + Search)',
+    doc_title: 'SatDashboard — Live 3D Satellite Tracker, Conjunction Analysis & Pass Prediction',
     app_title: 'Space Situational Awareness Dashboard (Advanced)',
     lbl_total: 'Tracked Objects', lbl_payload: 'Payloads', lbl_debris: 'Debris', lbl_rocket: 'Rocket Bodies',
     lbl_new: '< 1 Year', lbl_conj: 'Close-Approach Pairs',
@@ -95,7 +95,7 @@ const GLOBE_I18N = {
     o6_about: 'ℹ️ About This Feature',
   },
   ja: {
-    doc_title: 'スペース・シチュエーショナル・アウェアネス・ダッシュボード — 進化版 04-adv01（ベクトル化SGP4＋近接スキャン＋検索）',
+    doc_title: 'SatDashboard 宇宙状況監視ダッシュボード — 3D 衛星リアルタイム位置・接近解析・通過予報',
     app_title: 'スペース・シチュエーショナル・アウェアネス・ダッシュボード（進化版）',
     lbl_total: '追跡オブジェクト', lbl_payload: 'ペイロード', lbl_debris: 'デブリ', lbl_rocket: 'ロケット本体',
     lbl_new: '1年未満', lbl_conj: '近接ペア',

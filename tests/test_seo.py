@@ -1,0 +1,64 @@
+"""SEO：robots.txt、sitemap.xml、頁面注入的 meta／OG／JSON-LD。"""
+import json
+import re
+import xml.etree.ElementTree as ET
+
+import pytest
+
+from scenario04 import create_app
+
+
+@pytest.fixture(scope="module")
+def client():
+    app = create_app()
+    app.config["TESTING"] = True
+    with app.test_client() as c:
+        yield c
+
+
+def test_robots(client):
+    r = client.get("/robots.txt", base_url="https://example.hf.space")
+    assert r.status_code == 200 and r.mimetype == "text/plain"
+    body = r.get_data(as_text=True)
+    assert "Disallow: /api/" in body
+    assert "Sitemap: https://example.hf.space/sitemap.xml" in body
+
+
+def test_sitemap(client):
+    r = client.get("/sitemap.xml", base_url="https://example.hf.space")
+    assert r.status_code == 200 and r.mimetype == "application/xml"
+    ns = {"s": "http://www.sitemaps.org/schemas/sitemap/0.9"}
+    locs = [e.text for e in ET.fromstring(r.data).findall("s:url/s:loc", ns)]
+    assert "https://example.hf.space/" in locs
+    assert "https://example.hf.space/tracker" in locs
+    assert any(u.startswith("https://example.hf.space/story/") for u in locs)
+    assert all(u.startswith("https://example.hf.space/") for u in locs)
+
+
+def test_index_meta(client):
+    html = client.get("/").get_data(as_text=True)
+    assert html.count('name="description"') == 1
+    assert 'property="og:image"' in html and "og_cover.jpg" in html
+    assert 'name="twitter:card"' in html
+    ld = re.search(r'<script type="application/ld\+json">(.*?)</script>', html, re.S)
+    assert json.loads(ld.group(1))["@type"] == "WebApplication"
+    assert 'rel="canonical"' not in html          # HF 標頭已給 canonical
+    assert html.index('name="description"') < html.index("</head>")
+
+
+def test_story_page_title(client):
+    sid = client.get("/api/story/list").get_json()[0]["id"]
+    html = client.get(f"/story/{sid}").get_data(as_text=True)
+    assert "| SatDashboard</title>" in html
+    assert 'property="og:title"' in html
+
+
+def test_no_inject_on_api_and_unknown(client):
+    assert 'og:title' not in client.get("/api/story/list").get_data(as_text=True)
+    assert client.get("/static/img/og_cover.jpg").status_code == 200
+
+
+def test_verification_env(client, monkeypatch):
+    monkeypatch.setenv("GOOGLE_SITE_VERIFICATION", "abc123")
+    html = client.get("/tracker").get_data(as_text=True)
+    assert '<meta name="google-site-verification" content="abc123">' in html

@@ -6,9 +6,33 @@ colorTo: indigo
 sdk: docker
 app_port: 5013
 pinned: false
+short_description: 3D satellite tracker, conjunctions & pass forecasts
+tags:
+  - space-situational-awareness
+  - satellite-tracking
+  - satellite
+  - orbit
+  - sgp4
+  - tle
+  - starlink
+  - space-debris
+  - conjunction-analysis
+  - cesium
+  - visualization
+  - taiwan
 ---
 
-# ATRDC SatDashboard — 太空態勢儀表板
+# ATRDC SatDashboard — 太空態勢儀表板（衛星即時追蹤與太空態勢感知 SSA）
+
+**線上使用：<https://rhynowu-atrdc-satdashboard.hf.space/>**（多語版：<https://rhynowu-atrdc-satdashboard-i18n.hf.space/>）
+
+免費線上太空態勢感知（Space Situational Awareness, SSA）儀表板：3D 地球即時顯示全目錄衛星位置（SGP4）、
+衛星接近與碰撞機率（Pc）、衛星過頂預報、單顆衛星 3D 追蹤、Starlink 台灣服務能力分析、
+StoryMap 太空事件案例與太空碎片（凱斯勒效應）模擬遊戲。
+
+*Free web-based space situational awareness dashboard: live 3D positions of the full satellite catalog (SGP4),
+conjunction screening and collision probability, satellite pass prediction, single-satellite tracker,
+Starlink coverage analysis over Taiwan, StoryMap case studies, and a Kessler-syndrome debris simulation game.*
 
 基於 Flask + CesiumJS 的離線太空態勢視覺化平台，涵蓋全目錄衛星即時位置、
 台北覆蓋分析、接近事件偵測，以及 **Starlink 台灣服務能力分析**。
@@ -18,6 +42,7 @@ pinned: false
 | 頁面 | 路由 | 說明 |
 |------|------|------|
 | 3D 地球儀 | `/` | 全目錄衛星即時位置（向量化 SGP4）、KD-tree 接近掃描、軌道弧 |
+| **衛星追蹤** | `/tracker?norad=NORAD 編號` | 單顆衛星 3D 即時追蹤：軌道根數、地面軌跡、觀測站仰角、24 小時過境與地影事件、附近接近目標 |
 | 台北覆蓋分析 | `/taipei` | 各類別衛星過頂時間軸、仰角分布、SSN 站點覆蓋 |
 | **Starlink 分析** | `/starlink` | 幾何可用性時間軸、RTT 下限估算、天空密度圖、遮蔽模擬 |
 | **RPO 相對接近** | `/rpo`（案例總覽：`/rpo/cases`） | 近距離配對兩衛星 3D 相對接近、碰撞機率球（3σ R/T/N 橢球）、衛星視角切換 |

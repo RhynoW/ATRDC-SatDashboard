@@ -89,6 +89,7 @@ def test_i18n_host_english_meta(client):
     assert 'og:locale:alternate" content="zh_TW"' in html
     assert "Free online space situational awareness" in html
     assert "<title>SatDashboard — Live 3D Satellite Tracker" in html
+    assert "Conjunction Analysis | SatDashboard</title>" not in html   # 品牌名不重複
     ld = json.loads(re.search(r'<script type="application/ld\+json">(.*?)</script>', html, re.S).group(1))
     assert ld["inLanguage"][0] == "en"
     assert "Satellite tracker</a>" in html           # 英文 noscript

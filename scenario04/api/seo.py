@@ -253,7 +253,8 @@ def _inject_seo(resp: Response) -> Response:
     title, desc, lang = meta
     if request.path.startswith("/story/") or lang == "en":
         # 案例頁改為案例標題；英文 meta 時 <title> 也換成英文（搜尋結果顯示用）
-        html = _TITLE_RE.sub(f"<title>{escape(title)} | SatDashboard</title>", html, count=1)
+        full = title if "SatDashboard" in title else f"{title} | SatDashboard"
+        html = _TITLE_RE.sub(f"<title>{escape(full)}</title>", html, count=1)
     resp.set_data(html.replace("</head>", _block(request.path, title, desc, lang) + "</head>", 1))
     return resp
 

@@ -176,6 +176,19 @@ def _inject_seo(resp: Response) -> Response:
     return resp
 
 
+# Google Search Console「HTML 檔案」驗證：網站根目錄 /google<token>.html，內容固定一行。
+# 預設為本專案帳號的驗證檔；可用 GOOGLE_VERIFICATION_FILES（逗號分隔 token）覆寫或追加。
+_GOOGLE_FILE_TOKENS = {"0c97d983b6e0d700"}
+
+
+@bp.get("/google<token>.html")
+def google_verification_file(token: str):
+    extra = {t.strip() for t in os.environ.get("GOOGLE_VERIFICATION_FILES", "").split(",") if t.strip()}
+    if token not in (_GOOGLE_FILE_TOKENS | extra):
+        return Response("Not Found", status=404, mimetype="text/plain")
+    return Response(f"google-site-verification: google{token}.html", mimetype="text/html")
+
+
 @bp.get("/robots.txt")
 def robots_txt():
     body = ("User-agent: *\n"

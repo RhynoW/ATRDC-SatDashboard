@@ -70,3 +70,11 @@ def test_https_behind_proxy(client):
     assert "Sitemap: https://x.hf.space/sitemap.xml" in body
     body = client.get("/robots.txt", base_url="http://127.0.0.1:5013").get_data(as_text=True)
     assert "Sitemap: http://127.0.0.1:5013/sitemap.xml" in body
+
+
+def test_google_verification_file(client):
+    r = client.get("/google0c97d983b6e0d700.html")
+    assert r.status_code == 200
+    assert r.get_data(as_text=True) == "google-site-verification: google0c97d983b6e0d700.html"
+    assert 'og:title' not in r.get_data(as_text=True)
+    assert client.get("/google0000000000000000.html").status_code == 404

@@ -24,11 +24,15 @@
 </script>
 </head>
 <body>
-<noscript><div style="padding:24px;max-width:760px;font:15px/1.7 sans-serif;color:#dfe7f2">
+{% if seo_lang == 'en' %}<noscript><div style="padding:24px;max-width:760px;font:15px/1.7 sans-serif;color:#dfe7f2">
+<h1>ATRDC SatDashboard — Space Situational Awareness Dashboard</h1>
+<p>Free online space situational awareness (SSA) tool: live 3D positions of the full satellite catalog (SGP4), conjunction screening and collision probability, satellite pass prediction, single-satellite tracker, Starlink coverage over Taiwan, StoryMap case studies and a Kessler-syndrome debris simulation. English, Chinese and Japanese. JavaScript is required.</p>
+<ul><li><a href="/tracker">Satellite tracker</a></li><li><a href="/forecast">Pass prediction</a></li><li><a href="/story">StoryMap case studies</a></li><li><a href="/starlink">Starlink over Taiwan</a></li><li><a href="/rpo/cases">RPO close approaches</a></li><li><a href="/game">Debris cascade game</a></li><li><a href="/manual">User manual</a></li></ul>
+</div></noscript>{% else %}<noscript><div style="padding:24px;max-width:760px;font:15px/1.7 sans-serif;color:#dfe7f2">
 <h1>ATRDC SatDashboard 太空態勢儀表板</h1>
 <p>免費線上太空態勢感知（SSA）工具：3D 地球即時顯示全目錄衛星位置（SGP4）、衛星接近與碰撞機率、過頂預報、單顆衛星追蹤、Starlink 台灣服務分析、StoryMap 太空事件案例與碎片連鎖模擬。本頁需啟用 JavaScript。</p>
 <ul><li><a href="/tracker">衛星追蹤</a></li><li><a href="/forecast">過頂預報</a></li><li><a href="/story">StoryMap 案例</a></li><li><a href="/starlink">Starlink 台灣分析</a></li><li><a href="/rpo/cases">RPO 接近案例</a></li><li><a href="/game">碎片連鎖</a></li><li><a href="/manual">操作手冊</a></li></ul>
-</div></noscript>
+</div></noscript>{% endif %}
 
 <div id="topbar">
   <h1>&#127760; <span data-i18n="app_title">太空態勢儀表板（進階版）</span></h1>

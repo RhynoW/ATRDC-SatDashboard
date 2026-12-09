@@ -4,6 +4,9 @@
 各模板不必逐一修改。不輸出 HTML canonical：HF 代理已對每個 hf.space 回應加
 `Link: <https://huggingface.co/spaces/...>; rel="canonical"`，再加會互相衝突。
 
+語言：多語版 Space（主機名含 "i18n"）輸出英文 meta，其餘輸出繁中；可用環境變數 SEO_LANG=zh|en 強制指定。
+StoryMap 案例沒有英文標題，案例頁一律沿用案例本身的語言（JSON 的 lang 欄位，預設繁中）。
+
 搜尋引擎驗證（選用，HF Space 設為 Variables）：
   GOOGLE_SITE_VERIFICATION  Google Search Console「HTML 標記」的 content 值
   BING_SITE_VERIFICATION    Bing Webmaster msvalidate.01 的 content 值
@@ -77,7 +80,68 @@ SITEMAP: list[tuple[str, str]] = [
     ("/orbit", "0.5"), ("/track", "0.5"), ("/manual", "0.7"),
 ]
 
+# ── 英文版（多語版 Space）────────────────────────────────────────────────────
+SITE_NAME_EN = "ATRDC SatDashboard — Space Situational Awareness"
+DEFAULT_DESC_EN = ("Free online space situational awareness (SSA) dashboard: live 3D positions of the full "
+                   "satellite catalog (SGP4), conjunction screening and collision probability, satellite pass "
+                   "prediction, single-satellite tracker, Starlink coverage over Taiwan, StoryMap case studies "
+                   "and a Kessler-syndrome debris simulation. English, Chinese and Japanese.")
+KEYWORDS_EN = ("space situational awareness, SSA, SDA, satellite tracker, live satellite map, TLE, SGP4, "
+               "satellite pass prediction, conjunction analysis, collision probability, Starlink, LEO, "
+               "space debris, Kessler syndrome, CesiumJS, Taiwan")
+PAGES_EN: dict[str, tuple[str, str]] = {
+    "/": ("SatDashboard — Live 3D Satellite Tracker & Conjunction Analysis", DEFAULT_DESC_EN),
+    "/tracker": ("Satellite Tracker — Live 3D Tracking & Pass Countdown",
+                 "Track any satellite by name or NORAD ID on a 3D globe: orbital elements, ground track, "
+                 "station elevation, passes and eclipse events in the next 24 hours, and nearby objects."),
+    "/track": ("Satellite Ground Track — Live 2D Position",
+               "2D ground track and live position, altitude and speed of a single satellite, computed in the browser with SGP4."),
+    "/forecast": ("Satellite Pass Prediction — Multiple Sites, Up to 62 Days",
+                  "Satellite pass forecasts for multiple sites: elevation mask, imaging opportunity, sunlight and "
+                  "sunrise/sunset, with forecast error estimated from historical TLEs. CSV export."),
+    "/starlink": ("Starlink Coverage Analysis over Taiwan",
+                  "Starlink geometric availability over Taiwan, RTT lower bound, sky density, obstruction "
+                  "simulation, constellation census, V3 deployment and deorbit list."),
+    "/story": ("StoryMap — Space Event Case Studies",
+               "3D globe story maps of space events: navigation and communication constellations, orbital "
+               "maneuvers, satellite breakups, military reconnaissance satellites and launches."),
+    "/rpo": ("RPO — 3D Relative Approach & Collision Probability",
+             "3D relative motion of close satellite pairs with 3-sigma covariance ellipsoids and collision probability (Pc)."),
+    "/rpo/cases": ("RPO Case Studies — Close Approaches between Satellites",
+                   "Rendezvous and proximity operations (RPO) cases: miss distance, collision probability and 3D replay."),
+    "/game": ("Debris Cascade — Space Debris & Kessler Syndrome Game",
+              "Simulate satellite breakups (NASA Standard Breakup Model) and Kessler cascades with Monte Carlo, "
+              "and try debris-mitigation decisions. English, Chinese and Japanese."),
+    "/lab": ("Conjunction & Maneuver Lab",
+             "Interactive lab for conjunction screening, collision probability and collision-avoidance maneuvers."),
+    "/orbit": ("Orbital Element History — SMA, Inclination, RAAN",
+               "History of a satellite's orbital elements (SMA, inclination, RAAN, argument of perigee) to spot maneuvers and decay."),
+    "/orbit-tuner": ("Orbit Tuner — Classical Orbital Elements",
+                     "Adjust the six classical orbital elements (a, e, i, Ω, ω, ν) and see the orbit on a 3D globe, with STK commands."),
+    "/taipei": ("Satellite Coverage over Taipei",
+                "Timeline of satellite passes over Taipei by category, elevation distribution and ground-station coverage."),
+    "/cable": ("Global Submarine Cables — Taiwan Cables & Outages",
+               "Interactive map of submarine cables with Taiwan cable routes and outage events."),
+    "/satadmin": ("Satellite Catalog Manager — Names & OBJECT A/B/C Identification",
+                  "Look up satellites by NORAD ID or name, infer OBJECT A/B/C identities, manage groups and review daily SATCAT changes."),
+    "/obs": ("Satellite Observations & Identity Verification",
+             "Cross-check observations, orbit solutions and identity claims: residuals, orbit comparison and launch-group matching."),
+    "/launch": ("Multi-Satellite Launch Verification",
+                "Group objects from the same launch by orbit, along-track order, orbit raising and decay, and detect cross-tagged IDs with SupGP."),
+    "/manual": ("SatDashboard User Manual",
+                "Complete user manual of ATRDC SatDashboard, with a downloadable PDF version (in Chinese)."),
+}
+_OG_LOCALE = {"zh": "zh_TW", "en": "en_US", "ja": "ja_JP"}
+
 _NOINDEX_PREFIXES = ("/api/", "/cesium/", "/static/")
+
+
+def _lang() -> str:
+    """meta 語言：SEO_LANG 環境變數優先，否則多語版 Space（主機名含 i18n）為英文。"""
+    v = os.environ.get("SEO_LANG", "").strip().lower()
+    if v in ("zh", "en"):
+        return v
+    return "en" if "i18n" in request.host.lower() else "zh"
 
 
 def _base() -> str:
@@ -96,34 +160,43 @@ def _story(sid: str) -> dict | None:
         return None
 
 
-def _meta_for(path: str) -> tuple[str, str] | None:
+def _meta_for(path: str, lang: str = "zh") -> tuple[str, str, str] | None:
+    """回傳 (og:title, 描述, meta 語言)。"""
+    pages = PAGES_EN if lang == "en" else PAGES
     if path.startswith("/story/"):
         d = _story(path[len("/story/"):])
         if d:
             title = d.get("title") or d["id"]
+            # 案例內容沒有英文版：沿用案例本身語言
+            slang = str(d.get("lang") or "zh").lower()[:2]
+            slang = slang if slang in _OG_LOCALE else "zh"
             desc = d.get("subtitle") or PAGES["/story"][1]
-            return f"{title} — StoryMap", desc
-        return PAGES["/story"]
-    return PAGES.get(path.rstrip("/") or "/")
+            return f"{title} — StoryMap", desc, slang
+        return (*pages["/story"], lang)
+    m = pages.get(path.rstrip("/") or "/")
+    return (*m, lang) if m else None
 
 
-def _block(path: str, title: str, desc: str) -> str:
+def _block(path: str, title: str, desc: str, lang: str = "zh") -> str:
+    en = lang == "en"
+    site, kw, ddesc = (SITE_NAME_EN, KEYWORDS_EN, DEFAULT_DESC_EN) if en else (SITE_NAME, KEYWORDS, DEFAULT_DESC)
     base = _base()
     url = base + path
     img = f"{base}/{OG_IMAGE}"
     e = lambda s: escape(s, quote=True)     # noqa: E731
     parts = [
         f'<meta name="description" content="{e(desc)}">',
-        f'<meta name="keywords" content="{e(KEYWORDS)}">',
+        f'<meta name="keywords" content="{e(kw)}">',
         '<meta name="robots" content="index,follow,max-image-preview:large">',
         '<meta property="og:type" content="website">',
-        f'<meta property="og:site_name" content="{e(SITE_NAME)}">',
+        f'<meta property="og:site_name" content="{e(site)}">',
         f'<meta property="og:title" content="{e(title)}">',
         f'<meta property="og:description" content="{e(desc)}">',
         f'<meta property="og:url" content="{e(url)}">',
         f'<meta property="og:image" content="{e(img)}">',
         '<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">',
-        '<meta property="og:locale" content="zh_TW">',
+        f'<meta property="og:locale" content="{_OG_LOCALE.get(lang, "zh_TW")}">',
+        *[f'<meta property="og:locale:alternate" content="{v}">' for k, v in _OG_LOCALE.items() if k != lang],
         '<meta name="twitter:card" content="summary_large_image">',
         f'<meta name="twitter:title" content="{e(title)}">',
         f'<meta name="twitter:description" content="{e(desc)}">',
@@ -137,17 +210,26 @@ def _block(path: str, title: str, desc: str) -> str:
     if path == "/":
         ld = {
             "@context": "https://schema.org", "@type": "WebApplication",
-            "name": SITE_NAME, "alternateName": "SatDashboard", "url": base + "/",
-            "description": DEFAULT_DESC, "applicationCategory": "ScientificApplication",
-            "operatingSystem": "Web browser", "inLanguage": ["zh-TW", "en", "ja"],
+            "name": site, "alternateName": "SatDashboard", "url": base + "/",
+            "description": ddesc, "applicationCategory": "ScientificApplication",
+            "operatingSystem": "Web browser", "inLanguage": ["en", "zh-TW", "ja"] if en else ["zh-TW", "en", "ja"],
             "isAccessibleForFree": True, "image": img,
             "offers": {"@type": "Offer", "price": "0", "priceCurrency": "TWD"},
-            "keywords": KEYWORDS,
+            "keywords": kw,
         }
         # </ 跳脫，避免字串內容提前結束 <script>
         parts.append('<script type="application/ld+json">'
                      + json.dumps(ld, ensure_ascii=False).replace("</", "<\\/") + "</script>")
     return "\n".join(parts) + "\n"
+
+
+@bp.app_context_processor
+def _inject_seo_lang():
+    """模板可用 seo_lang（globe.html 的 noscript 介紹依此切換中英文）。"""
+    try:
+        return {"seo_lang": _lang()}
+    except RuntimeError:                    # 無 request context
+        return {"seo_lang": "zh"}
 
 
 _TITLE_RE = re.compile(r"<title>.*?</title>", re.S)
@@ -159,7 +241,7 @@ def _inject_seo(resp: Response) -> Response:
             or resp.is_streamed or not resp.mimetype == "text/html"
             or request.path.startswith(_NOINDEX_PREFIXES)):
         return resp
-    meta = _meta_for(request.path)
+    meta = _meta_for(request.path, _lang())
     if meta is None:
         return resp
     try:
@@ -168,11 +250,11 @@ def _inject_seo(resp: Response) -> Response:
         return resp
     if "</head>" not in html or 'name="description"' in html:
         return resp
-    title, desc = meta
-    if request.path.startswith("/story/"):
-        # 各案例頁 <title> 改為案例標題（搜尋結果顯示用）
+    title, desc, lang = meta
+    if request.path.startswith("/story/") or lang == "en":
+        # 案例頁改為案例標題；英文 meta 時 <title> 也換成英文（搜尋結果顯示用）
         html = _TITLE_RE.sub(f"<title>{escape(title)} | SatDashboard</title>", html, count=1)
-    resp.set_data(html.replace("</head>", _block(request.path, title, desc) + "</head>", 1))
+    resp.set_data(html.replace("</head>", _block(request.path, title, desc, lang) + "</head>", 1))
     return resp
 
 

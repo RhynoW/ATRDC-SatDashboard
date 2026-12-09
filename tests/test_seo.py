@@ -78,3 +78,40 @@ def test_google_verification_file(client):
     assert r.get_data(as_text=True) == "google-site-verification: google0c97d983b6e0d700.html"
     assert 'og:title' not in r.get_data(as_text=True)
     assert client.get("/google0000000000000000.html").status_code == 404
+
+
+I18N = "https://rhynowu-atrdc-satdashboard-i18n.hf.space"
+
+
+def test_i18n_host_english_meta(client):
+    html = client.get("/", base_url=I18N).get_data(as_text=True)
+    assert 'property="og:locale" content="en_US"' in html
+    assert 'og:locale:alternate" content="zh_TW"' in html
+    assert "Free online space situational awareness" in html
+    assert "<title>SatDashboard — Live 3D Satellite Tracker" in html
+    ld = json.loads(re.search(r'<script type="application/ld\+json">(.*?)</script>', html, re.S).group(1))
+    assert ld["inLanguage"][0] == "en"
+    assert "Satellite tracker</a>" in html           # 英文 noscript
+    assert "本頁需啟用 JavaScript" not in html
+    t = client.get("/tracker", base_url=I18N).get_data(as_text=True)
+    assert 'og:title" content="Satellite Tracker' in t
+
+
+def test_zh_host_unchanged(client):
+    html = client.get("/", base_url="https://rhynowu-atrdc-satdashboard.hf.space").get_data(as_text=True)
+    assert 'property="og:locale" content="zh_TW"' in html
+    assert "本頁需啟用 JavaScript" in html
+    assert "Satellite tracker</a>" not in html
+
+
+def test_i18n_story_keeps_story_language(client):
+    sid = client.get("/api/story/list").get_json()[0]["id"]
+    html = client.get(f"/story/{sid}", base_url=I18N).get_data(as_text=True)
+    assert 'og:locale" content="en_US"' not in html
+    assert "| SatDashboard</title>" in html
+
+
+def test_seo_lang_env_override(client, monkeypatch):
+    monkeypatch.setenv("SEO_LANG", "en")
+    html = client.get("/forecast").get_data(as_text=True)
+    assert 'og:title" content="Satellite Pass Prediction' in html

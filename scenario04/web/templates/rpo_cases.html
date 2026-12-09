@@ -81,6 +81,7 @@ h3{font-size:13.5px;margin:14px 0 4px;color:var(--sec)}
 const RPO_I18N = {
   zh: {
     page_title: "RPO 案例總覽",
+    doc_title: "RPO 案例總覽 — SatDashboard",
     nav_home: "← 地球儀主頁",
     nav_rpo_viewer: "開啟 RPO 檢視器（任意衛星配對）",
     page_sub: "以公開 TLE 資料使用 SGP4 獨立重建之 RPO 相關近接案例。點「▶ 回放」直接進入\n     3D 場景；距離為 TLE 相當精度（km 級）的幾何重建，Pc 為基於 Chan 一階近似的排序代理指標，並非作業級碰撞機率。",
@@ -126,6 +127,7 @@ const RPO_I18N = {
   },
   ja: {
     page_title: "RPO事例集",
+    doc_title: "RPO事例集 — SatDashboard",
     nav_home: "← グローブホームへ",
     nav_rpo_viewer: "RPOビューアーを開く（任意の衛星ペア）",
     page_sub: "公開TLEデータをSGP4で独自に再構築した、RPO関連の近接事例です。「▶ 再生」をクリックすると\n     3Dシーンに直接移動します。距離はTLE相当の精度（km級）による幾何学的再構築であり、PcはChanの一次近似に基づく順位付け用の代理指標で、運用レベルの衝突確率ではありません。",
@@ -172,6 +174,7 @@ const RPO_I18N = {
   },
   en: {
     page_title: "RPO Case Overview",
+    doc_title: "RPO Case Studies — Close Approaches between Satellites | SatDashboard",
     nav_home: "← Globe Home",
     nav_rpo_viewer: "Open RPO Viewer (Any Satellite Pair)",
     page_sub: "RPO-related proximity cases independently reconstructed from public TLE data using SGP4. Click \"▶ Replay\" to open\n     the 3D scene; distances are km-level geometric reconstructions based on TLE-quality data, and Pc is a Chan first-order approximation used as a ranking proxy, not an operational-grade probability of collision.",
@@ -229,6 +232,7 @@ function setLang(lang) {
   LANG = lang;
   localStorage.setItem('rpo_cases_lang', lang);
   document.documentElement.lang = {zh: 'zh-Hant', en: 'en-US', ja: 'ja-JP'}[lang] || 'zh-Hant';
+  document.title = t('doc_title');  // 分頁標題隨語言切換
   document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.getAttribute('data-i18n')); });
   document.querySelectorAll('[data-i18n-html]').forEach(el => { el.innerHTML = t(el.getAttribute('data-i18n-html')); });
   document.querySelectorAll('.lang-btn').forEach(b => b.classList.toggle('active', b.dataset.lang === lang));

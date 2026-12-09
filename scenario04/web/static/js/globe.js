@@ -141,7 +141,7 @@ const GLOBE_I18N = {
   },
 };
 const GLOBE_LOCALE_MAP = {zh:'zh-TW', en:'en-US', ja:'ja-JP'};
-let GLOBE_LANG = localStorage.getItem('starlink_lang') || 'zh';
+let GLOBE_LANG = localStorage.getItem('starlink_lang') || (window.SITE_LANG_DEFAULT || 'zh');
 if(!GLOBE_I18N[GLOBE_LANG]) GLOBE_LANG = 'zh';
 
 function t(key){
@@ -160,7 +160,9 @@ function setLang(lang){
   document.querySelectorAll('.lang-btn').forEach(b => { b.classList.toggle('active', b.dataset.lang === lang); });
   if(window.AIS) window.AIS.relang();  // AIS 船舶圖層（ais.js）動態文字
 }
-document.addEventListener('DOMContentLoaded', () => setLang(GLOBE_LANG));
+// 本檔由 globe.html 動態載入，DOMContentLoaded 可能已觸發：已就緒就立即套用語言
+if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => setLang(GLOBE_LANG));
+else setLang(GLOBE_LANG);
 window.setLang = setLang;
 window.t = t;
 window.getGlobeLang = () => GLOBE_LANG;

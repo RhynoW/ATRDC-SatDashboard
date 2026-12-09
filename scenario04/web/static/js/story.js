@@ -468,7 +468,7 @@ const I18N = {
   },
 };
 const LOCALE_MAP = {zh: 'zh-Hant', ja: 'ja-JP', en: 'en-US'};
-let LANG = localStorage.getItem('story_lang') || 'zh';
+let LANG = localStorage.getItem('story_lang') || (window.SITE_LANG_DEFAULT || 'zh');
 if(!I18N[LANG]) LANG = 'zh';
 let CUR_SID = window.STORY_ID || '';
 

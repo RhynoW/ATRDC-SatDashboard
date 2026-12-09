@@ -87,7 +87,7 @@ const I18N = {
 };
 const LOCALE = {zh: 'zh-TW', en: 'en-US', ja: 'ja-JP'};
 let LANG = 'zh';
-try{ LANG = localStorage.getItem('track_lang') || 'zh'; }catch(e){}
+try{ LANG = localStorage.getItem('track_lang') || (window.SITE_LANG_DEFAULT || 'zh'); }catch(e){}
 if(!I18N[LANG]) LANG = 'zh';
 function t(k){ const d = I18N[LANG]; return (k in d) ? d[k] : (I18N.zh[k] !== undefined ? I18N.zh[k] : k); }
 function tpl(k, v){ let s = t(k); Object.keys(v || {}).forEach(x => { s = s.replace('{' + x + '}', v[x]); }); return s; }

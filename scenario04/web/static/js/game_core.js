@@ -6,7 +6,7 @@
   var $ = function (id) { return document.getElementById(id); };
   var TW = 8 * 3600e3;
   var LANG = "zh";
-  try { LANG = localStorage.getItem("game_lang") || "zh"; } catch (e) { /* 私密模式 */ }
+  try { LANG = localStorage.getItem("game_lang") || (window.SITE_LANG_DEFAULT || "zh"); } catch (e) { /* 私密模式 */ }
   if (["zh", "en", "ja"].indexOf(LANG) < 0) LANG = "zh";
   window.SDG_LANG = LANG;
 

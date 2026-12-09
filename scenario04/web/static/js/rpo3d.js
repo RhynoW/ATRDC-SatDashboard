@@ -201,7 +201,7 @@
   };
   var LOCALE_MAP = { zh: "zh-Hant", en: "en-US", ja: "ja-JP" };
   var LANG = (function () {
-    try { return localStorage.getItem("rpo3d_lang") || "zh"; } catch (e) { return "zh"; }
+    try { return localStorage.getItem("rpo3d_lang") || (window.SITE_LANG_DEFAULT || "zh"); } catch (e) { return (window.SITE_LANG_DEFAULT || "zh"); }
   })();
   if (!I18N[LANG]) LANG = "zh";
 
@@ -832,7 +832,7 @@
     // 靜態影像報告連結（五面板 PNG）：中文介面出中文版，其餘出英文版
     var rl = document.getElementById("reportLink");
     if (rl) {
-      var lang = "zh"; try { lang = localStorage.getItem("rpo3d_lang") || "zh"; } catch (e) {}
+      var lang = (window.SITE_LANG_DEFAULT || "zh"); try { lang = localStorage.getItem("rpo3d_lang") || (window.SITE_LANG_DEFAULT || "zh"); } catch (e) {}
       rl.href = "/api/rpo/" + primary + "/" + secondary + "/report.png?lang=" + (lang === "zh" ? "zh" : "en") +
                 (vq ? "&" + vq : "");
     }

@@ -140,7 +140,7 @@ const OT_I18N = {
     ],
   },
 };
-let LANG = localStorage.getItem('starlink_lang') || 'zh';
+let LANG = localStorage.getItem('starlink_lang') || (window.SITE_LANG_DEFAULT || 'zh');
 if (!OT_I18N[LANG]) LANG = 'zh';
 function t(key) {
   const d = OT_I18N[LANG] || OT_I18N.zh;

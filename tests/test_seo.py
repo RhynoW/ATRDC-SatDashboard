@@ -94,8 +94,8 @@ def test_i18n_host_english_meta(client):
     assert ld["inLanguage"][0] == "en"
     assert "Satellite tracker</a>" in html           # 英文 noscript
     assert "本頁需啟用 JavaScript" not in html
-    t = client.get("/tracker", base_url=I18N).get_data(as_text=True)
-    assert 'og:title" content="Satellite Tracker' in t
+    t = client.get("/starlink", base_url=I18N).get_data(as_text=True)
+    assert 'og:title" content="Starlink Coverage Analysis' in t
 
 
 def test_zh_host_unchanged(client):
@@ -114,5 +114,29 @@ def test_i18n_story_keeps_story_language(client):
 
 def test_seo_lang_env_override(client, monkeypatch):
     monkeypatch.setenv("SEO_LANG", "en")
-    html = client.get("/forecast").get_data(as_text=True)
-    assert 'og:title" content="Satellite Pass Prediction' in html
+    html = client.get("/game").get_data(as_text=True)
+    assert 'og:title" content="Debris Cascade' in html
+
+
+def test_i18n_default_english_ui(client):
+    for path in ("/", "/starlink", "/game", "/rpo/cases", "/story"):
+        html = client.get(path, base_url=I18N).get_data(as_text=True)
+        assert html.count("window.SITE_LANG_DEFAULT='en'") == 1, path
+        assert html.index("window.SITE_LANG_DEFAULT='en'") < html.index("</head>")
+    zh = client.get("/", base_url="https://rhynowu-atrdc-satdashboard.hf.space").get_data(as_text=True)
+    assert "SITE_LANG_DEFAULT='en'" not in zh
+
+
+def test_i18n_chinese_only_pages_keep_zh_meta(client):
+    for path in ("/tracker", "/forecast", "/manual", "/lab"):
+        html = client.get(path, base_url=I18N).get_data(as_text=True)
+        assert 'og:locale" content="zh_TW"' in html, path
+
+
+def test_js_default_lang_hooks():
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1] / "scenario04" / "web"
+    for f in ("static/js/globe.js", "static/js/starlink.js", "static/js/story.js", "static/js/game_core.js",
+              "static/js/orbit.js", "static/js/taipei.js", "static/js/track.js", "static/js/rpo3d.js",
+              "templates/cable.html", "templates/orbit_tuner.html", "templates/rpo_cases.html", "templates/rpo3d.html"):
+        assert "SITE_LANG_DEFAULT" in (root / f).read_text(encoding="utf-8"), f

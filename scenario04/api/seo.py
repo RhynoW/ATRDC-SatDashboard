@@ -132,6 +132,11 @@ PAGES_EN: dict[str, tuple[str, str]] = {
                 "Complete user manual of ATRDC SatDashboard, with a downloadable PDF version (in Chinese)."),
 }
 _OG_LOCALE = {"zh": "zh_TW", "en": "en_US", "ja": "ja_JP"}
+# 有英文介面的頁面：多語版預設英文介面（window.SITE_LANG_DEFAULT）且輸出英文 meta。
+# 其餘頁面（追蹤、過頂預報、衛星管理、觀測、一箭多星、手冊、StoryMap 內容、實驗室）介面為中文，meta 維持繁中。
+_EN_UI = {"/", "/starlink", "/rpo", "/rpo/cases", "/game", "/orbit", "/orbit-tuner", "/taipei", "/cable", "/track"}
+_HEAD_RE = re.compile(r"<head(\s[^>]*)?>", re.I)
+_LANG_SCRIPT = "<script>window.SITE_LANG_DEFAULT='en';</script>"
 
 _NOINDEX_PREFIXES = ("/api/", "/cesium/", "/static/")
 
@@ -173,7 +178,10 @@ def _meta_for(path: str, lang: str = "zh") -> tuple[str, str, str] | None:
             desc = d.get("subtitle") or PAGES["/story"][1]
             return f"{title} — StoryMap", desc, slang
         return (*pages["/story"], lang)
-    m = pages.get(path.rstrip("/") or "/")
+    key = path.rstrip("/") or "/"
+    if lang == "en" and key not in _EN_UI:
+        pages, lang = PAGES, "zh"
+    m = pages.get(key)
     return (*m, lang) if m else None
 
 
@@ -241,14 +249,19 @@ def _inject_seo(resp: Response) -> Response:
             or resp.is_streamed or not resp.mimetype == "text/html"
             or request.path.startswith(_NOINDEX_PREFIXES)):
         return resp
-    meta = _meta_for(request.path, _lang())
-    if meta is None:
+    site_lang = _lang()
+    meta = _meta_for(request.path, site_lang)
+    if meta is None and site_lang != "en":
         return resp
     try:
         html = resp.get_data(as_text=True)
     except Exception:                       # noqa: BLE001
         return resp
-    if "</head>" not in html or 'name="description"' in html:
+    if site_lang == "en" and _LANG_SCRIPT not in html:
+        # 多語版：沒有語言記錄時預設英文介面（各頁 JS 以 localStorage || SITE_LANG_DEFAULT || 'zh' 決定）
+        html = _HEAD_RE.sub(lambda m: m.group(0) + _LANG_SCRIPT, html, count=1)
+    if meta is None or "</head>" not in html or 'name="description"' in html:
+        resp.set_data(html)
         return resp
     title, desc, lang = meta
     if request.path.startswith("/story/") or lang == "en":

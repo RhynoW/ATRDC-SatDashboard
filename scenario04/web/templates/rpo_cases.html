@@ -218,7 +218,7 @@ const RPO_I18N = {
     <div class="note">Independently reproduced: verify_shenlong_2026_rpo.py (day-by-day SGP4 minimum distance); report chapter: 期末_RPO案例_神龍_20260807.</div>`,
   },
 };
-let LANG = localStorage.getItem('rpo_cases_lang') || 'zh';
+let LANG = localStorage.getItem('rpo_cases_lang') || (window.SITE_LANG_DEFAULT || 'zh');
 if (!RPO_I18N[LANG]) LANG = 'zh';
 function t(key) {
   const d = RPO_I18N[LANG] || RPO_I18N.zh;

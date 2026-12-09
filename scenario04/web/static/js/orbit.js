@@ -117,7 +117,7 @@ const I18N = {
   },
 };
 const ORBIT_LOCALE_MAP = {zh: 'zh-TW', en: 'en-US', ja: 'ja-JP'};
-let LANG = localStorage.getItem('orbit_lang') || 'zh';
+let LANG = localStorage.getItem('orbit_lang') || (window.SITE_LANG_DEFAULT || 'zh');
 if(!I18N[LANG]) LANG = 'zh';
 
 function t(key){

@@ -122,7 +122,7 @@ const I18N = {
   },
 };
 const LOCALE_MAP = {zh:'zh-TW', en:'en-US', ja:'ja-JP'};
-let LANG = localStorage.getItem('taipei_lang') || 'zh';
+let LANG = localStorage.getItem('taipei_lang') || (window.SITE_LANG_DEFAULT || 'zh');
 if(!I18N[LANG]) LANG = 'zh';
 let _refreshUI = null;  // startApp() 掛勾：語言切換時重繪動態內容
 

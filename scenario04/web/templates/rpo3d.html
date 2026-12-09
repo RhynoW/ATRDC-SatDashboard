@@ -141,7 +141,7 @@
   <script>window.RPO_PRIMARY={{ default_primary }};window.RPO_SECONDARY={{ default_secondary }};window.RPO_VARIANT={{ default_variant|tojson }};</script>
   <script>
   (function(){
-    function tt(zh,ja,en){ var l='zh'; try{ l=localStorage.getItem('rpo3d_lang')||'zh'; }catch(e){} if(l==='ja')return ja; if(l==='en')return en; return zh; }
+    function tt(zh,ja,en){ var l=(window.SITE_LANG_DEFAULT||'zh'); try{ l=localStorage.getItem('rpo3d_lang')||(window.SITE_LANG_DEFAULT||'zh'); }catch(e){} if(l==='ja')return ja; if(l==='en')return en; return zh; }
     function fail(m){var w=document.getElementById('warn');w.textContent=m;w.style.display='block';
       var l=document.getElementById('loading');if(l)l.textContent=m;}
     var app=document.createElement('script');

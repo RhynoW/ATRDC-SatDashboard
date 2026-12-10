@@ -33,11 +33,27 @@ def _prefer_local_db() -> None:
         (p for p in db_dir.iterdir() if p.is_file() and p.suffix.lower() == ".duckdb"),
         key=lambda p: p.stat().st_mtime, reverse=True,
     )
+    log = logging.getLogger("scenario04.run")
+    # 只採用含 TLE 主表的 DB：DB/ 下另有 supgp_history.duckdb 等輔助庫（每 6 小時更新，
+    # 修改時間常比主 DB 新），若只看修改時間會選錯而使衛星目錄為空
+    for p in cands:
+        if _has_tle_table(p):
+            os.environ["DB_PATH"] = str(p)
+            log.info("DB 優先序：採用本機打包 DB %s（scenario-advanced01/DB，共 %d 個候選）", p.name, len(cands))
+            return
     if cands:
-        os.environ["DB_PATH"] = str(cands[0])
-        logging.getLogger("scenario04.run").info(
-            "DB 優先序：採用本機打包 DB %s（scenario-advanced01/DB，共 %d 個候選）",
-            cands[0].name, len(cands))
+        log.warning("DB 優先序：scenario-advanced01/DB 下 %d 個 *.duckdb 都沒有 raw_tle_archive，改用預設解析", len(cands))
+
+
+def _has_tle_table(path) -> bool:
+    """唯讀開啟檢查是否有 raw_tle_archive（開不了，例如被其他程序寫入鎖住，視為不採用）"""
+    try:
+        import duckdb
+        with duckdb.connect(str(path), read_only=True) as con:
+            return bool(con.execute(
+                "SELECT 1 FROM information_schema.tables WHERE table_name = 'raw_tle_archive' LIMIT 1").fetchone())
+    except Exception:
+        return False
 
 
 _prefer_local_db()   # 須在匯入 scenario04（讀取 settings.DB_PATH）之前執行

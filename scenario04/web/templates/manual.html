@@ -123,9 +123,9 @@ hr{display:none}
 </div>
 </nav>
 <main>
-<h1 id="atrdc-satdashboard-v035">ATRDC SatDashboard 操作手冊（v0.3.5）</h1>
+<h1 id="atrdc-satdashboard-v036">ATRDC SatDashboard 操作手冊（v0.3.6）</h1>
 <blockquote>
-<p>適用版本：Rust 單機版 v0.3.5（2026-12-10）與線上網頁版。
+<p>適用版本：Rust 單機版 v0.3.6（2026-12-10）與線上網頁版。
 PDF 版：網址 <code>/manual.pdf</code>（手冊頁左上角「⬇ 下載 PDF 版」），目錄、章節互相參照與外部網址都可點選，左側書籤可跳到各節。
 對象：第一次使用本系統的分析人員；不需要寫程式。</p>
 </blockquote>
@@ -1213,12 +1213,14 @@ PDF 版：網址 <code>/manual.pdf</code>（手冊頁左上角「⬇ 下載 PDF 
 <h3 id="stk-dataupdatezip">STK 資料更新（DataUpdate.zip 每日版本）</h3>
 <p>過頂預報頁上方「🗄 STK 資料更新」（<code>/stkdata</code>）每天保存一版 AGI 發布的 STK DataUpdate.zip，方便替 STK 更新資料或回頭取用某一天的版本。</p>
 <ul>
-<li><strong>自動檢查</strong>：程式啟動 90 秒後檢查一次，之後每 6 小時；來源預設為 STK 13 的 <code>https://stk13-00-duu.agi.com/dist/DataUpdate.zip</code>。以 AGI 同時公布的 SHA-256 判斷是否為新版，有新版才下載，下載後驗證雜湊值，不符就捨棄。</li>
+<li><strong>自動檢查</strong>：每次程式啟動時先檢查一次，之後每 6 小時（「定期檢查」可關閉）；來源預設為 STK 13 的 <code>https://stk13-00-duu.agi.com/dist/DataUpdate.zip</code>。以 AGI 同時公布的 SHA-256 判斷是否為新版，有新版才下載，下載後驗證雜湊值，不符就捨棄。</li>
 <li><strong>分日保存</strong>：依 AGI 發布日期存在 <code>data\stk_dataupdate\YYYY-MM-DD\</code>（同一天重新發布時加 <code>_2</code>、<code>_3</code>），預設保留最近 30 版，可在頁面調整。</li>
 <li><strong>指定使用版本</strong>：「使用中版本」區塊顯示目前使用哪一天的版本；在版本清單按「設為使用中」即可指定，按「改回自動使用最新版」取消指定，未指定時自動使用最新版。固定網址 <code>http://&lt;主機&gt;:&lt;埠&gt;/api/stkdata/current/DataUpdate.zip</code> 永遠回傳使用中版本（檔名 DataUpdate.zip），STK 端或其他電腦只要記住這個網址，換版本時在本頁切換即可；<code>/api/stkdata/current</code> 可確認目前是哪一天的版本與其 SHA-256。使用中版本不會被自動清理，刪除前需先取消指定；指定的版本若已不存在，自動改用最新版。指定與取消需編輯者以上；啟用帳號登入時，固定網址同樣需要登入。</li>
 <li><strong>頁面操作</strong>：「立即檢查」、下載任一天的版本、刪除版本；表格列出發布時間、大小、SHA-256 與是否通過 AGI 雜湊驗證。變更來源網址需管理者（只接受 https 的 .zip），立即檢查、保留版數與刪除需編輯者以上。以 <code>--no-update</code> 啟動時不做背景檢查，仍可手動檢查。</li>
 <li><strong>套用到 STK</strong>：先關閉 STK 並備份，再依 STK 的資料更新方式套用下載的 zip（STK 13 的資料目錄為 <code>C:\ProgramData\AGI\STK_ODTK 13</code>）。</li>
-<li>DataUpdate 內的衛星 TLE 在 AGI 打包時已落後數天；要讓 STK 與本系統的過頂時間一致，請改用過頂預報的「TLE（STK 匯入用）」。</li>
+<li><strong>TLE 來源</strong>：「TLE 來源」區塊可選「發布的資料庫」（預設）或「AGI 星曆」。選 AGI 星曆時，3D 地球、過頂預報等全系統改用使用中版本 DataUpdate.zip 內的衛星 TLE（stkAllTLE，約 3.3 萬顆；名稱、國別沿用資料庫，AGI 才有的衛星用 AGI 提供的名稱），自訂 TLE 照常併入，「一鍵重抓星歷」不套用；時間回溯（過去時刻）仍用資料庫。切換需編輯者以上，切換後重新整理頁面生效；過頂預報的「資料新鮮度」會註明本次使用的 TLE 來源。</li>
+<li><strong>啟動提示</strong>：每次程式啟動後，第一次開啟地球儀主頁、過頂預報或 STK 資料更新頁時，會跳出「星曆資料來源」對話框，顯示 AGI 新版檢查結果、目前使用的來源，以及 AGI 與資料庫的 TLE 資料年齡（中位數與 90% 範圍），並提醒 <strong>AGI 星曆每天打包發布一次，內容可能落後最新的 TLE 資料</strong>；可在對話框直接切換來源。按「確定」後，同一次啟動不再提示。</li>
+<li>DataUpdate 內的衛星 TLE 是 AGI 打包當下的資料，可能落後最新的 TLE；要讓 STK 與本系統的過頂時間一致，請改用過頂預報的「TLE（STK 匯入用）」。</li>
 <li>檔案只保存在本機，請依 AGI 授權條款使用，勿轉發。</li>
 </ul>
 <hr />
@@ -1260,6 +1262,11 @@ SmartScreen 擋下時按「其他資訊」→「仍要執行」。公司電腦�
 </tr>
 </thead>
 <tbody>
+<tr>
+<td>v0.3.6</td>
+<td>2026-12-10</td>
+<td>單機版 TLE 來源可選「發布的資料庫」（預設）或「AGI 星曆」；每次啟動先檢查 AGI 新版並跳出對話框，提醒 AGI 資料可能落後最新 TLE</td>
+</tr>
 <tr>
 <td>v0.3.5</td>
 <td>2026-12-10</td>

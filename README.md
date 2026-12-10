@@ -1,12 +1,12 @@
 ---
-title: ATRDC SatDashboard
+title: ATRDC SatDashboard 衛星即時追蹤與太空態勢
 emoji: 🛰️
 colorFrom: blue
 colorTo: indigo
 sdk: docker
 app_port: 5013
 pinned: false
-short_description: 3D satellite tracker, conjunctions & pass forecasts
+short_description: 3D 衛星即時追蹤、接近分析、過頂預報與 Starlink 台灣分析
 tags:
   - space-situational-awareness
   - satellite-tracking

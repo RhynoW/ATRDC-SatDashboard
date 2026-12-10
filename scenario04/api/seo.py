@@ -137,6 +137,8 @@ _OG_LOCALE = {"zh": "zh_TW", "en": "en_US", "ja": "ja_JP"}
 _EN_UI = {"/", "/starlink", "/rpo", "/rpo/cases", "/game", "/orbit", "/orbit-tuner", "/taipei", "/cable", "/track", "/tracker", "/forecast"}
 _HEAD_RE = re.compile(r"<head(\s[^>]*)?>", re.I)
 _LANG_SCRIPT = "<script>window.SITE_LANG_DEFAULT='en';</script>"
+_HTML_LANG_RE = re.compile(r'<html\s+lang="[^"]*"', re.I)
+_HTML_LANG = {"zh": "zh-TW", "en": "en", "ja": "ja"}
 
 _NOINDEX_PREFIXES = ("/api/", "/cesium/", "/static/")
 
@@ -260,6 +262,9 @@ def _inject_seo(resp: Response) -> Response:
     if site_lang == "en" and _LANG_SCRIPT not in html:
         # 多語版：沒有語言記錄時預設英文介面（各頁 JS 以 localStorage || SITE_LANG_DEFAULT || 'zh' 決定）
         html = _HEAD_RE.sub(lambda m: m.group(0) + _LANG_SCRIPT, html, count=1)
+    if meta is not None and meta[2] != "zh":
+        # 模板一律寫 lang="zh-TW"；英文介面頁（或其他語言的案例頁）改成實際語言，避免與英文 meta 矛盾
+        html = _HTML_LANG_RE.sub(f'<html lang="{_HTML_LANG.get(meta[2], meta[2])}"', html, count=1)
     if meta is None or "</head>" not in html or 'name="description"' in html:
         resp.set_data(html)
         return resp

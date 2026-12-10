@@ -154,3 +154,15 @@ def test_i18n_forecast_english(client):
     assert 'og:locale" content="en_US"' in html
     assert html.count("window.SITE_LANG_DEFAULT='en'") == 1
     assert "forecast_i18n.js" in html
+
+
+def test_html_lang_matches_meta(client):
+    import re
+    en = client.get("/", base_url=I18N).get_data(as_text=True)
+    assert '<html lang="en"' in en
+    assert len(re.findall(r"<h1[\s>]", en)) == 1           # noscript 介紹改用 h2，只留頂列 h1
+    assert "Space Situational Awareness Dashboard (Advanced)</span></h1>" in en
+    zh = client.get("/").get_data(as_text=True)
+    assert '<html lang="zh-TW"' in zh and "太空態勢儀表板（進階版）</span></h1>" in zh
+    # 多語版的中文介面頁不改 lang
+    assert '<html lang="en"' not in client.get("/manual", base_url=I18N).get_data(as_text=True)

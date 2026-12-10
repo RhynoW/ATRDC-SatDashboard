@@ -25,17 +25,39 @@
 </head>
 <body>
 {% if seo_lang == 'en' %}<noscript><div style="padding:24px;max-width:760px;font:15px/1.7 sans-serif;color:#dfe7f2">
-<h1>ATRDC SatDashboard — Space Situational Awareness Dashboard</h1>
+<h2>ATRDC SatDashboard — Space Situational Awareness Dashboard</h2>
 <p>Free online space situational awareness (SSA) tool: live 3D positions of the full satellite catalog (SGP4), conjunction screening and collision probability, satellite pass prediction, single-satellite tracker, Starlink coverage over Taiwan, StoryMap case studies and a Kessler-syndrome debris simulation. English, Chinese and Japanese. JavaScript is required.</p>
-<ul><li><a href="/tracker">Satellite tracker</a></li><li><a href="/forecast">Pass prediction</a></li><li><a href="/story">StoryMap case studies</a></li><li><a href="/starlink">Starlink over Taiwan</a></li><li><a href="/rpo/cases">RPO close approaches</a></li><li><a href="/game">Debris cascade game</a></li><li><a href="/manual">User manual</a></li></ul>
+<h3>What you can do</h3>
+<ul>
+<li><a href="/tracker">Satellite tracker</a>: follow one satellite by name or NORAD ID on a 3D globe, with orbital elements, ground track, station elevation, passes and eclipses in the next 24 hours, and nearby objects.</li>
+<li><a href="/forecast">Pass prediction</a>: passes over several sites for up to 62 days, with elevation mask, imaging opportunity, sunlight, and forecast error estimated from historical TLEs; CSV export.</li>
+<li>Conjunction screening: close approaches across the catalog found with a KD-tree scan; <a href="/rpo/cases">RPO case studies</a> replay close pairs in 3D with 3-sigma covariance ellipsoids. The collision probability shown is a first-order ranking proxy (Chan 2008), not an operational Pc.</li>
+<li><a href="/starlink">Starlink over Taiwan</a>: visible-satellite timeline, coverage gaps, sky density, obstruction simulation and round-trip-time lower bound for seven Taiwanese cities.</li>
+<li><a href="/story">StoryMap case studies</a>: navigation and communication constellations, orbital maneuvers, satellite breakups, reconnaissance satellites and launch records told on a 3D globe.</li>
+<li><a href="/orbit-tuner">Orbit tuner</a>: adjust the six classical orbital elements and see the orbit instantly, with matching STK Connect commands.</li>
+<li><a href="/game">Debris cascade game</a>: satellite breakups (NASA Standard Breakup Model) and Kessler cascades by Monte Carlo, with mitigation decisions.</li>
+</ul>
+<h3>Data</h3>
+<p>Orbits come from public two-line element sets (Space-Track.org and CelesTrak) propagated with SGP4; launch groups and object identities use SATCAT, GCAT (Jonathan McDowell) and CelesTrak supplemental GP data. A <a href="/manual">user manual</a> (in Chinese) explains every page.</p>
 </div></noscript>{% else %}<noscript><div style="padding:24px;max-width:760px;font:15px/1.7 sans-serif;color:#dfe7f2">
-<h1>ATRDC SatDashboard 太空態勢儀表板</h1>
+<h2>ATRDC SatDashboard 太空態勢儀表板</h2>
 <p>免費線上太空態勢感知（SSA）工具：3D 地球即時顯示全目錄衛星位置（SGP4）、衛星接近與碰撞機率、過頂預報、單顆衛星追蹤、Starlink 台灣服務分析、StoryMap 太空事件案例與碎片連鎖模擬。本頁需啟用 JavaScript。</p>
-<ul><li><a href="/tracker">衛星追蹤</a></li><li><a href="/forecast">過頂預報</a></li><li><a href="/story">StoryMap 案例</a></li><li><a href="/starlink">Starlink 台灣分析</a></li><li><a href="/rpo/cases">RPO 接近案例</a></li><li><a href="/game">碎片連鎖</a></li><li><a href="/manual">操作手冊</a></li></ul>
+<h3>主要功能</h3>
+<ul>
+<li><a href="/tracker">衛星追蹤</a>：輸入名稱或 NORAD 編號，在 3D 地球追蹤單顆衛星，顯示軌道根數、地面軌跡、觀測站仰角、未來 24 小時過境與地影事件，以及附近的接近目標。</li>
+<li><a href="/forecast">過頂預報</a>：多個中心點、最長 62 天，可設仰角門檻與偵照角度，附日照判定，並以歷史 TLE 估算預報誤差，可匯出 CSV。</li>
+<li>接近分析：以 KD-tree 掃描全目錄的近距離接近；<a href="/rpo/cases">RPO 接近案例</a>以 3D 重播兩顆衛星的相對運動與 3σ 誤差橢球。畫面上的碰撞機率是 Chan（2008）一階排序代理值，不是作業級 Pc。</li>
+<li><a href="/starlink">Starlink 台灣分析</a>：台灣 7 個城市的可見衛星數時間軸、覆蓋空窗、天空密度、遮蔽模擬與往返延遲下限。</li>
+<li><a href="/story">StoryMap 案例</a>：以 3D 地球敘事呈現導航與通訊星系、軌道機動、衛星解體、偵察衛星與發射紀錄。</li>
+<li><a href="/orbit-tuner">軌道六參數調整器</a>：調整古典軌道六要素，即時畫出軌道並產生對應的 STK Connect 指令。</li>
+<li><a href="/game">碎片連鎖</a>：以 NASA 標準解體模型與蒙地卡羅模擬衛星解體與凱斯勒連鎖，體驗碎片緩解決策。</li>
+</ul>
+<h3>資料來源</h3>
+<p>軌道取自公開的兩行軌道根數（Space-Track.org、CelesTrak），以 SGP4 傳播；發射群組與物體身分參考 SATCAT、GCAT（Jonathan McDowell）與 CelesTrak 補充星曆。各頁用法見<a href="/manual">操作手冊</a>。</p>
 </div></noscript>{% endif %}
 
 <div id="topbar">
-  <h1>&#127760; <span data-i18n="app_title">太空態勢儀表板（進階版）</span></h1>
+  <h1>&#127760; <span data-i18n="app_title">{% if seo_lang == 'en' %}Space Situational Awareness Dashboard (Advanced){% else %}太空態勢儀表板（進階版）{% endif %}</span></h1>
   <div class="tcards">
     <div class="tcard"><div class="val" id="c-total">—</div><div class="lbl" data-i18n="lbl_total">追蹤物件</div></div>
     <div class="tcard payload"><div class="val" id="c-payload">—</div><div class="lbl" data-i18n="lbl_payload">有效載荷</div></div>

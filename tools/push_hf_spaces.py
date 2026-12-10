@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 import time
@@ -30,8 +31,9 @@ SPACES = {"hf": "RhynoWu/ATRDC-SatDashboard", "hf-i18n": "RhynoWu/ATRDC-SatDashb
 I18N_CARD = "README_i18n.md"
 
 
-def git(*args: str, inp: str | None = None) -> str:
-    r = subprocess.run(["git", *args], cwd=ROOT, input=inp, capture_output=True, text=True, encoding="utf-8")
+def git(*args: str, inp: str | None = None, env: dict | None = None) -> str:
+    r = subprocess.run(["git", *args], cwd=ROOT, input=inp, capture_output=True, text=True, encoding="utf-8",
+                       env={**os.environ, **env} if env else None)
     if r.returncode != 0:
         raise SystemExit(f"git {' '.join(args)} 失敗：\n{r.stderr.strip()}")
     return r.stdout.strip()
@@ -51,7 +53,11 @@ def i18n_commit(master: str) -> str:
         entries.append(f"{meta}\t{name}")
     tree = git("mktree", "-z", inp="\0".join(entries) + "\0")
     subject = git("log", "-1", "--format=%s", master)
-    return git("commit-tree", tree, "-p", master, "-m", f"card: 多語版 README（{subject}）")
+    # 本機可能沒有全域 git 身分：卡片 commit 沿用 master 的作者
+    name, email = git("log", "-1", "--format=%an%x00%ae", master).split("\0")
+    ident = {"GIT_AUTHOR_NAME": name, "GIT_AUTHOR_EMAIL": email,
+             "GIT_COMMITTER_NAME": name, "GIT_COMMITTER_EMAIL": email}
+    return git("commit-tree", tree, "-p", master, "-m", f"card: 多語版 README（{subject}）", env=ident)
 
 
 def runtime(space: str) -> dict:

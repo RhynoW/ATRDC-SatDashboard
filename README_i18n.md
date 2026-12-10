@@ -30,6 +30,7 @@ tags:
 
 **Open the app: <https://rhynowu-atrdc-satdashboard-i18n.hf.space/>** (English by default; Chinese and Japanese available).
 Chinese edition: <https://huggingface.co/spaces/RhynoWu/ATRDC-SatDashboard>.
+Guide with screenshots, use cases and limitations: <https://rhynow.github.io/cubesat-course/satdashboard-en.html>.
 
 A free, browser-based space situational awareness (SSA) dashboard: live 3D positions of the full satellite catalog (SGP4),
 conjunction screening and collision probability, satellite pass prediction, a single-satellite tracker,

@@ -171,6 +171,86 @@ BRIEF_A_HDR = ["經過日期", "衛星隸屬", "衛星種類", "國際名稱", "
 BRIEF_B_HDR = ["經過日期", "國際名稱", "過頂時間", "種類", "NORAD", "中心點"]
 
 
+# ── 資料新鮮度（與 Rust forecast::fresh_level／fresh_csv 同一套分級與欄位） ─────────────
+FRESH_LEVELS = ("新鮮", "尚可", "偏舊", "過期", "無法判讀")
+FRESH_HDR_BASE = ["NORAD", "名稱", "Space-Track原名", "群組", "感測器", "TLE曆元(UTC)", None, "TLE曆元原值", "分析時間(UTC)",
+                  "資料年齡(小時)", "資料年齡(天)", "新鮮度", "預報開始距曆元天數", "預報結束距曆元天數", "本次過頂筆數", "預報結束時預估時間誤差秒(p90)"]
+
+
+def fresh_level(age_h: float | None) -> str:
+    """分析當下的資料年齡：≤1 天新鮮、≤3 天尚可、≤7 天偏舊、>7 天過期"""
+    if age_h is None or not math.isfinite(age_h):
+        return "無法判讀"
+    return "新鮮" if age_h <= 24 else "尚可" if age_h <= 72 else "偏舊" if age_h <= 168 else "過期"
+
+
+def _ms(t: datetime | None) -> datetime | None:
+    """曆元四捨五入到毫秒（與 Rust satadmin::tle_epoch 相同）"""
+    if t is None:
+        return None
+    return t.replace(microsecond=0) + timedelta(milliseconds=round(t.microsecond / 1000))
+
+
+def _ms_str(t: datetime | None) -> str:
+    return t.strftime("%Y-%m-%d %H:%M:%S.%f")[:-3] if t else ""
+
+
+def _num(x: float | None):
+    """CSV 數字：整數不帶 .0（與 Rust f64 輸出一致）"""
+    if x is None or not math.isfinite(x):
+        return ""
+    return int(x) if x == int(x) else x
+
+
+def fresh_rows_for(sats: list[dict], passes: list[dict], analyzed: datetime, start: datetime, end: datetime,
+                   est=None) -> list[dict]:
+    """每顆衛星一列：TLE 曆元、資料年齡、新鮮度、外推天數、過頂筆數；最舊（無法判讀）排前面"""
+    npass: dict[int, int] = {}
+    for x in passes:
+        npass[x["norad_id"]] = npass.get(x["norad_id"], 0) + 1
+    days = lambda a, b: (a - b).total_seconds() / 86400
+    out = []
+    for s in sats:
+        ep = _ms(fc.tle_epoch(s["line1"]))
+        age_h = (analyzed - ep).total_seconds() / 3600 if ep else None
+        lead_end = days(end, ep) if ep else None
+        out.append({"norad_id": s["norad"], "name": s["name"], "orig_name": s.get("orig", ""), "group": s.get("group", ""),
+                    "sensor": fc.SENSOR_LABEL.get(s.get("sensor", ""), ""), "epoch_raw": s["line1"][18:32].strip(), "tle_epoch": ep,
+                    "age_h": round(age_h, 2) if age_h is not None else None, "level": fresh_level(age_h),
+                    "lead_start_d": round(days(start, ep), 2) if ep else None, "lead_end_d": round(lead_end, 2) if ep else None,
+                    "passes": npass.get(s["norad"], 0),
+                    "est_err_end_s": est(s["norad"], max(lead_end, 0.0)) if est and lead_end is not None else None})
+    out.sort(key=lambda f: (-(f["age_h"] if f["age_h"] is not None else math.inf), f["norad_id"]))
+    return out
+
+
+def fresh_summary(fresh: list[dict], analyzed: datetime) -> dict:
+    ok = [f for f in fresh if f["tle_epoch"]]
+    brief = lambda f: {"norad_id": f["norad_id"], "name": f["name"], "tle_epoch": _iso_ms(f["tle_epoch"]), "age_h": f["age_h"]}
+    return {"analyzed": _iso(analyzed), "counts": [{"level": l, "n": sum(f["level"] == l for f in fresh)} for l in FRESH_LEVELS],
+            "oldest": brief(ok[0]) if ok else None, "newest": brief(ok[-1]) if ok else None,
+            "max_lead_end_d": max((f["lead_end_d"] for f in ok), default=None)}
+
+
+def _iso_ms(t: datetime | None) -> str | None:
+    return t.strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z" if t else None
+
+
+def fresh_csv_rows(r: dict) -> tuple[list[str], list[list]]:
+    tz = r["tz"]
+    off = f"{tz.utcoffset(None).total_seconds() / 3600:+g}"
+    hdr = [h if h else f"TLE曆元(UTC{off})" for h in FRESH_HDR_BASE]
+    analyzed = (r["summary"].get("fresh") or {}).get("analyzed") or ""
+    analyzed = analyzed.replace("T", " ").replace("Z", "")
+    rows = []
+    for f in r.get("fresh", []):
+        ep = f["tle_epoch"]
+        rows.append([f["norad_id"], f["name"], f["orig_name"], f["group"], f["sensor"], _ms_str(ep), _ms_str(ep.astimezone(tz)) if ep else "",
+                     f["epoch_raw"], analyzed, _num(f["age_h"]), _num(round(f["age_h"] / 24, 2)) if f["age_h"] is not None else "", f["level"],
+                     _num(f["lead_start_d"]), _num(f["lead_end_d"]), f["passes"], _num(f["est_err_end_s"])])
+    return hdr, rows
+
+
 def _select(b: dict, p: dict) -> tuple[list[dict], list[int]]:
     idx = get_sat_index()
     names = {int(k): str(v) for k, v in (b.get("names") or {}).items() if str(k).isdigit()}
@@ -228,6 +308,7 @@ def _history(ids: list[int], days: float) -> dict[int, list[tuple[datetime, str,
 
 
 def _run(job: dict, sats: list[dict], sites: list[dict], p: dict, start: datetime, brief: dict | None = None) -> None:
+    analyzed = datetime.now(timezone.utc).replace(microsecond=0)
     try:
         span = p["days"] * 86400
         tz = timezone(timedelta(hours=p["tz_hours"]))
@@ -240,11 +321,11 @@ def _run(job: dict, sats: list[dict], sites: list[dict], p: dict, start: datetim
             passes.extend(fc.sat_passes(sj, targets, start, span, p, fc.sun_elevation))
             job["done"] += 1
         passes.sort(key=lambda x: (x["site"], x["tca"], x["norad_id"]))
-        errors, fleet = [], []
+        errors, fleet, curves = [], [], {}
         if p["error_estimate"] and sats:
             job["stage"] = f"歷史誤差估算（近 {p['history_days']:g} 天 TLE）"
             hist = _history([s["norad"] for s in sats], p["history_days"])
-            allsmp, curves = [], {}
+            allsmp = []
             for s in sats:
                 smp = fc.sat_errors(hist.get(s["norad"], []))
                 c = fc.summarize(smp)
@@ -273,10 +354,16 @@ def _run(job: dict, sats: list[dict], sites: list[dict], p: dict, start: datetim
         for x in passes:
             e = per.setdefault(x["site"], [0, 0, 0])
             e[0] += 1; e[1] += x["coverable"]; e[2] += x["sunlit"]
-        job["result"] = {"passes": passes, "sun": sun, "errors": errors, "tz": tz, "brief": brief or {}, "summary": {
+        def est_end(n: int, lead: float):
+            c = curves.get(n)
+            v = fc.est_err(c if c and len(c) >= 2 else fleet, lead)
+            return round(v, 1) if v is not None else None
+        end = start + timedelta(seconds=span)
+        fresh = fresh_rows_for(sats, passes, analyzed, start, end, est_end if p["error_estimate"] else None)
+        job["result"] = {"passes": passes, "sun": sun, "errors": errors, "tz": tz, "brief": brief or {}, "fresh": fresh, "summary": {
             "start": _iso(start), "end": _iso(start + timedelta(seconds=span)), "days": p["days"], "sats": len(sats), "sites": len(targets),
             "passes": len(passes), "per_site": [{"site": k, "passes": v[0], "coverable": v[1], "sunlit": v[2]} for k, v in sorted(per.items())],
-            "not_in_catalog": job["missing"], "fleet_error": fleet}}
+            "not_in_catalog": job["missing"], "fleet_error": fleet, "fresh": fresh_summary(fresh, analyzed)}}
         job["state"] = "done"
         logger.info("過頂預報 %s 完成：%d 筆，%.1f s", job["id"], len(passes), time.time() - job["t0"])
     except Exception as e:
@@ -348,6 +435,7 @@ def api_job(jid: str):
         r = j["result"]
         out["summary"] = r["summary"]
         out["preview"] = [_row_json(x) for x in r["passes"][:300]]
+        out["fresh"] = [dict(f, tle_epoch=_iso_ms(f["tle_epoch"])) for f in r.get("fresh", [])]
     return jsonify(out)
 
 
@@ -396,9 +484,12 @@ def api_job_file(jid: str, fname: str):
         rows = [["ALL" if n == 0 else n, name, e["lead_days"], e["n"], e["pos_med_km"], e["pos_p90_km"], e["time_med_s"], e["time_p90_s"]]
                 for n, name, e in r["errors"]]
         return _csv(rows, ["NORAD", "名稱", "提前天數", "樣本數", "位置誤差中位數km", "位置誤差p90km", "時間誤差中位數秒", "時間誤差p90秒"], f"tle_error_{stamp}.csv")
+    if fname == "freshness.csv":
+        hdr, rows = fresh_csv_rows(r)
+        return _csv(rows, hdr, f"freshness_{stamp}.csv")
     if fname == "brief_a.csv":
         return _csv(brief_a_rows(r, brief_types(request.args)), BRIEF_A_HDR, f"brief_A_{stamp}.csv")
     if fname == "brief_b.csv":
         compact = request.args.get("compact") in ("1", "true", "yes")
         return _csv(brief_b_rows(r, brief_types(request.args), compact), BRIEF_B_HDR[:4] if compact else BRIEF_B_HDR, f"brief_B_{stamp}.csv")
-    return jsonify({"error": "檔案需為 passes.csv／sun.csv／errors.csv／brief_a.csv／brief_b.csv"}), 404
+    return jsonify({"error": "檔案需為 passes.csv／sun.csv／errors.csv／freshness.csv／brief_a.csv／brief_b.csv"}), 404

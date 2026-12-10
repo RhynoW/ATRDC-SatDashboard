@@ -329,16 +329,39 @@
     } catch (e) { }
     document.querySelectorAll('#brief-opt input').forEach(function (c) { c.addEventListener('change', briefLinks); });
   }
+  // 資料新鮮度：每顆衛星的 TLE 曆元（UTC）與分析當下的資料年齡
+  var FRESH_CLS = { '新鮮': 'yes', '尚可': '', '偏舊': 'warn', '過期': 'bad', '無法判讀': 'bad' };
+  function utcMs(iso) { return iso ? String(iso).replace('T', ' ').replace('Z', '').replace(/(\.\d{3})\d*/, '$1') : ''; }
+  function epMs(iso) { var t = utcMs(iso); return t && t.indexOf('.') < 0 ? t + '.000' : t; }
+  function age(h) { return h == null ? '' : h < 48 ? h.toFixed(1) + ' 小時' : (h / 24).toFixed(2) + ' 天'; }
+  function freshBox(fs, rows) {
+    if (!fs) { $('freshbox').innerHTML = ''; return; }
+    var cnt = (fs.counts || []).filter(function (c) { return c.n; }).map(function (c) {
+      return '<span class="' + (FRESH_CLS[c.level] || '') + '">' + esc(c.level) + ' ' + c.n + '</span>';
+    }).join('・');
+    var o = fs.oldest;
+    $('freshbox').innerHTML = '<details style="margin:8px 0"><summary style="cursor:pointer"><b>資料新鮮度</b>（分析時間 ' + esc(utcMs(fs.analyzed)) + ' UTC）：' + cnt +
+      (o ? '<span class="muted">　最舊：' + esc(o.name) + '（' + o.norad_id + '）TLE ' + esc(epMs(o.tle_epoch)) + ' UTC，' + age(o.age_h) + '前</span>' : '') +
+      (isFinite(fs.max_lead_end_d) && fs.max_lead_end_d != null ? '<span class="muted">　最長外推 ' + fs.max_lead_end_d + ' 天</span>' : '') + '</summary>' +
+      '<div class="muted" style="margin:6px 0">新鮮度依分析當下的資料年齡分級：≤1 天新鮮、≤3 天尚可、≤7 天偏舊、&gt;7 天過期。資料越舊、預報越遠，過頂時間誤差越大。</div>' +
+      '<div class="tw" style="max-height:320px"><table><thead><tr><th>NORAD</th><th>名稱</th><th>群組</th><th>TLE 曆元（UTC）</th><th>資料年齡</th><th>新鮮度</th><th>預報結束距曆元</th><th>過頂筆數</th><th>結束時預估誤差 s</th></tr></thead><tbody>' +
+      rows.map(function (f) {
+        return '<tr><td class="num">' + f.norad_id + '</td><td>' + esc(f.name) + '</td><td>' + esc(f.group) + '</td><td class="mono">' + esc(epMs(f.tle_epoch)) + '</td><td class="num">' + age(f.age_h) +
+          '</td><td class="' + (FRESH_CLS[f.level] || '') + '">' + esc(f.level) + '</td><td class="num">' + (f.lead_end_d != null ? f.lead_end_d + ' 天' : '') + '</td><td class="num">' + f.passes +
+          '</td><td class="num">' + (f.est_err_end_s != null ? '±' + f.est_err_end_s : '') + '</td></tr>';
+      }).join('') + '</tbody></table></div></details>';
+  }
   function show(j) {
     var s = j.summary;
     $('result').style.display = '';
     var base = '/api/forecast/jobs/' + j.id + '/';
-    $('dl-passes').href = base + 'passes.csv'; $('dl-sun').href = base + 'sun.csv'; $('dl-err').href = base + 'errors.csv';
+    $('dl-passes').href = base + 'passes.csv'; $('dl-sun').href = base + 'sun.csv'; $('dl-err').href = base + 'errors.csv'; $('dl-fresh').href = base + 'freshness.csv';
     BRIEF_BASE = base; briefLinks();
     $('sum').innerHTML = '期間 ' + esc(fmt(s.start)) + ' ～ ' + esc(fmt(s.end)) + '（' + s.days + ' 天）・' + s.sats + ' 顆衛星・' + s.sites + ' 個中心點・共 <b>' + s.passes.toLocaleString() + '</b> 筆過頂' +
       (s.not_in_catalog.length ? '<div class="muted">不在目前目錄、未計算：' + s.not_in_catalog.join(', ') + '</div>' : '') +
       '<table style="width:auto;margin-top:8px"><thead><tr><th>中心點</th><th>過頂</th><th>可偵照</th><th>日照</th></tr></thead><tbody>' +
       s.per_site.map(function (p) { return '<tr><td>' + esc(p.site) + '</td><td class="num">' + p.passes + '</td><td class="num">' + p.coverable + '</td><td class="num">' + p.sunlit + '</td></tr>'; }).join('') + '</tbody></table>';
+    freshBox(s.fresh, j.fresh || []);
     var fe = s.fleet_error || [];
     $('errbox').innerHTML = fe.length ? '<div class="muted" style="margin:8px 0 4px">歷史 TLE 預報誤差（所選衛星合併）：</div><table style="width:auto;margin-bottom:10px"><thead><tr><th>提前天數</th><th>樣本</th><th>位置誤差中位數 km</th><th>位置 p90 km</th><th>時間誤差中位數 s</th><th>時間 p90 s</th></tr></thead><tbody>' +
       fe.map(function (e) { return '<tr><td class="num">' + e.lead_days + '</td><td class="num">' + e.n + '</td><td class="num">' + e.pos_med_km + '</td><td class="num">' + e.pos_p90_km + '</td><td class="num">' + e.time_med_s + '</td><td class="num">' + e.time_p90_s + '</td></tr>'; }).join('') +

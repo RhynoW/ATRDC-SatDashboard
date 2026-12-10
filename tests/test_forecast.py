@@ -87,6 +87,30 @@ def test_error_curve():
     assert len(s) == 2 and s[0]["pos_med_km"] == 3.0
 
 
+def test_freshness():
+    """資料新鮮度：與 Rust forecast::tests::freshness 同一組資料、同一列期望字串"""
+    import csv, io
+    from scenario04.api import forecast as api_fc
+    assert [api_fc.fresh_level(h) for h in (5, 24, 48, 100, 200, None, math.nan)] == ["新鮮", "新鮮", "尚可", "偏舊", "過期", "無法判讀", "無法判讀"]
+    l1 = "1 00001U 24001A   26335.50000000  .00000000  00000-0  00000-0 0  9990"
+    sat = {"norad": 1, "name": "四維高景2號02星", "orig": "SUPERVIEW NEO-2 02", "group": "光學", "sensor": "optical", "line1": l1}
+    an = datetime(2026, 12, 3, 12, tzinfo=timezone.utc)
+    passes = [{"norad_id": 1}] * 3
+    fr = api_fc.fresh_rows_for([sat], passes, an, datetime(2026, 12, 3, 12, tzinfo=timezone.utc), datetime(2026, 12, 10, 12, tzinfo=timezone.utc),
+                               lambda n, lead: 12.5)
+    assert fr[0]["age_h"] == 48.0 and fr[0]["level"] == "尚可" and fr[0]["lead_end_d"] == 9.0 and fr[0]["passes"] == 3
+    r = {"tz": timezone(timedelta(hours=8)), "fresh": fr, "summary": {"fresh": api_fc.fresh_summary(fr, an)}}
+    hdr, rows = api_fc.fresh_csv_rows(r)
+    buf = io.StringIO(); w = csv.writer(buf, lineterminator="\n"); w.writerow(hdr); w.writerows(rows)
+    lines = buf.getvalue().splitlines()
+    assert lines[0].startswith("NORAD,名稱,Space-Track原名,群組,感測器,TLE曆元(UTC),TLE曆元(UTC+8),TLE曆元原值,分析時間(UTC)")
+    assert lines[1] == "1,四維高景2號02星,SUPERVIEW NEO-2 02,光學,光學,2026-12-01 12:00:00.000,2026-12-01 20:00:00.000,26335.50000000,2026-12-03 12:00:00,48,2,尚可,2,9,3,12.5"
+    s = r["summary"]["fresh"]
+    assert s["oldest"]["tle_epoch"] == "2026-12-01T12:00:00.000Z" and s["counts"][1] == {"level": "尚可", "n": 1}
+    bad = api_fc.fresh_rows_for([dict(sat, norad=2, line1="1 00002U")] + [sat], [], an, an, an)
+    assert bad[0]["level"] == "無法判讀" and bad[0]["norad_id"] == 2, "無法判讀的排最前"
+
+
 def test_brief_csvs():
     """簡要版檔案 A／B：與 Rust forecast::tests::brief_csvs 同一組資料、同一組期望字串"""
     import csv, io

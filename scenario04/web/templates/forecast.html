@@ -128,6 +128,15 @@ td.num{font-variant-numeric:tabular-nums;text-align:right}
       <a class="btn" id="dl-brief-b" href="#" title="經過日期、國際名稱、過頂時間 HHMM-HHMM、種類">⬇ 簡要版 B CSV</a>
       <span class="muted">（表格只顯示前 300 筆，完整資料請下載 CSV）</span>
     </div>
+    <div class="row" id="brief-opt" style="margin-top:6px">
+      <span class="muted">簡要版選項：</span>
+      <label title="只輸出經過日期、國際名稱、過頂時間、種類"><input type="checkbox" id="bo-compact"> 簡要版 B 只輸出 4 欄（不含 NORAD、中心點）</label>
+      <span class="muted" style="margin-left:10px">種類：</span>
+      <label><input type="checkbox" class="bo-type" value="電子偵察" checked> 電子偵察</label>
+      <label><input type="checkbox" class="bo-type" value="光學" checked> 光學</label>
+      <label><input type="checkbox" class="bo-type" value="雷達" checked> 雷達</label>
+      <label><input type="checkbox" class="bo-type" value="其他" checked> 其他</label>
+    </div>
     <div id="errbox"></div>
     <div class="tw"><table id="pv"><thead><tr><th>中心點</th><th>NORAD</th><th>名稱</th><th>群組</th><th>開始</th><th>TCA</th><th>結束</th><th>最高仰角</th><th>最小離天底角</th><th>偵照角度</th><th>可偵照時段</th><th>日照</th><th>太陽仰角</th><th>預估誤差 s</th></tr></thead><tbody></tbody></table></div>
   </div>

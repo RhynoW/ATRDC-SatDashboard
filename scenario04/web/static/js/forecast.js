@@ -304,12 +304,37 @@
       show(j);
     }).catch(function (e) { msg('run-msg', e.message); $('run').disabled = false; });
   }
+  // 簡要版選項：種類篩選（A、B 都套用）、B 只輸出 4 欄；選擇記在瀏覽器
+  var BRIEF_BASE = '', BRIEF_KEY = 'fc_brief_opt';
+  function briefOpt() {
+    var types = [].slice.call(document.querySelectorAll('.bo-type')).filter(function (c) { return c.checked; }).map(function (c) { return c.value; });
+    return { compact: $('bo-compact').checked, types: types, all: types.length === document.querySelectorAll('.bo-type').length };
+  }
+  function briefLinks() {
+    var o = briefOpt(), q = [];
+    if (!o.all) q.push('types=' + encodeURIComponent(o.types.join(',')));
+    var qa = q.length ? '?' + q.join('&') : '';
+    if (o.compact) q.push('compact=1');
+    var qb = q.length ? '?' + q.join('&') : '';
+    if (BRIEF_BASE) { $('dl-brief-a').href = BRIEF_BASE + 'brief_a.csv' + qa; $('dl-brief-b').href = BRIEF_BASE + 'brief_b.csv' + qb; }
+    try { localStorage.setItem(BRIEF_KEY, JSON.stringify({ compact: o.compact, types: o.types })); } catch (e) { }
+  }
+  function initBrief() {
+    try {
+      var o = JSON.parse(localStorage.getItem(BRIEF_KEY) || 'null');
+      if (o) {
+        $('bo-compact').checked = !!o.compact;
+        document.querySelectorAll('.bo-type').forEach(function (c) { c.checked = (o.types || []).indexOf(c.value) >= 0; });
+      }
+    } catch (e) { }
+    document.querySelectorAll('#brief-opt input').forEach(function (c) { c.addEventListener('change', briefLinks); });
+  }
   function show(j) {
     var s = j.summary;
     $('result').style.display = '';
     var base = '/api/forecast/jobs/' + j.id + '/';
     $('dl-passes').href = base + 'passes.csv'; $('dl-sun').href = base + 'sun.csv'; $('dl-err').href = base + 'errors.csv';
-    $('dl-brief-a').href = base + 'brief_a.csv'; $('dl-brief-b').href = base + 'brief_b.csv';
+    BRIEF_BASE = base; briefLinks();
     $('sum').innerHTML = '期間 ' + esc(fmt(s.start)) + ' ～ ' + esc(fmt(s.end)) + '（' + s.days + ' 天）・' + s.sats + ' 顆衛星・' + s.sites + ' 個中心點・共 <b>' + s.passes.toLocaleString() + '</b> 筆過頂' +
       (s.not_in_catalog.length ? '<div class="muted">不在目前目錄、未計算：' + s.not_in_catalog.join(', ') + '</div>' : '') +
       '<table style="width:auto;margin-top:8px"><thead><tr><th>中心點</th><th>過頂</th><th>可偵照</th><th>日照</th></tr></thead><tbody>' +
@@ -339,6 +364,7 @@
   window.FC = { addPoi: addPoi, addSite: addSite, saveSites: saveSites, run: run, setLook: setLook, areas: AREAS,
     addAttr: addAttr, saveAttrs: saveAttrs, importAttrs: importAttrs, exportAttrs: exportAttrs };
   initPeriod();
+  initBrief();
   loadAttrs();
   // 舊版常用中心點（只存在本瀏覽器）一次性併入地面 POI；之後中心點一律取自地面 POI 的「關注地點」
   var legacy = S.loadSites(), MIG = 'atrdc_forecast_sites_migrated';

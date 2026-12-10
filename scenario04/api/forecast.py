@@ -132,15 +132,22 @@ def _brief_map(b: dict, sats: list[dict]) -> dict[int, tuple[str, str]]:
 SENSOR_RANK = {"電子偵察": 0, "光學": 1, "雷達": 2, "其他": 3}
 
 
-def _brief_rows(r: dict) -> list[dict]:
-    return [x for x in r["passes"] if x["coverable"] and x["img_start"] and x["img_end"]]
+def brief_types(q) -> set[str] | None:
+    """簡要版種類篩選：?types=光學,雷達（未給＝全部；未設定或不在四類的感測器算「其他」）——與 Rust BriefOpt 相同"""
+    t = q.get("types") if q is not None else None
+    return None if t is None else {x.strip() for x in t.split(",") if x.strip()}
 
 
-def brief_a_rows(r: dict) -> list[list]:
+def _brief_rows(r: dict, types: set[str] | None = None) -> list[dict]:
+    keep = lambda s: types is None or (s if SENSOR_RANK.get(s, 4) < 3 else "其他") in types
+    return [x for x in r["passes"] if x["coverable"] and x["img_start"] and x["img_end"] and keep(x["sensor"])]
+
+
+def brief_a_rows(r: dict, types: set[str] | None = None) -> list[list]:
     """簡要版檔案 A：經過日期、衛星隸屬、衛星種類、國際名稱、解析度、開始／結束時間（可偵照時段，CSV 時區）——與 Rust brief_a_csv 相同"""
     tz, brief = r["tz"], r.get("brief", {})
     day = lambda t: t.astimezone(tz).strftime("%Y-%m-%d")
-    rows = sorted(_brief_rows(r), key=lambda x: (x["site"], day(x["img_start"]), SENSOR_RANK.get(x["sensor"], 4), x["img_start"], x["norad_id"]))
+    rows = sorted(_brief_rows(r, types), key=lambda x: (x["site"], day(x["img_start"]), SENSOR_RANK.get(x["sensor"], 4), x["img_start"], x["norad_id"]))
     out = []
     for x in rows:
         own, reso = brief.get(x["norad_id"], ("", ""))
@@ -149,13 +156,14 @@ def brief_a_rows(r: dict) -> list[list]:
     return out
 
 
-def brief_b_rows(r: dict) -> list[list]:
-    """簡要版檔案 B：經過日期（M月D日）、國際名稱、過頂時間（HHMM-HHMM）、種類，依時間排序"""
+def brief_b_rows(r: dict, types: set[str] | None = None, compact: bool = False) -> list[list]:
+    """簡要版檔案 B：經過日期（M月D日）、國際名稱、過頂時間（HHMM-HHMM）、種類，依時間排序；compact 時不含 NORAD、中心點"""
     tz = r["tz"]
     out = []
-    for x in sorted(_brief_rows(r), key=lambda x: (x["site"], x["img_start"], x["norad_id"])):
+    for x in sorted(_brief_rows(r, types), key=lambda x: (x["site"], x["img_start"], x["norad_id"])):
         a, b = x["img_start"].astimezone(tz), x["img_end"].astimezone(tz)
-        out.append([f"{a.month}月{a.day}日", x["name"], f"{a:%H%M}-{b:%H%M}", x["sensor"], x["norad_id"], x["site"]])
+        row = [f"{a.month}月{a.day}日", x["name"], f"{a:%H%M}-{b:%H%M}", x["sensor"]]
+        out.append(row if compact else row + [x["norad_id"], x["site"]])
     return out
 
 
@@ -389,7 +397,8 @@ def api_job_file(jid: str, fname: str):
                 for n, name, e in r["errors"]]
         return _csv(rows, ["NORAD", "名稱", "提前天數", "樣本數", "位置誤差中位數km", "位置誤差p90km", "時間誤差中位數秒", "時間誤差p90秒"], f"tle_error_{stamp}.csv")
     if fname == "brief_a.csv":
-        return _csv(brief_a_rows(r), BRIEF_A_HDR, f"brief_A_{stamp}.csv")
+        return _csv(brief_a_rows(r, brief_types(request.args)), BRIEF_A_HDR, f"brief_A_{stamp}.csv")
     if fname == "brief_b.csv":
-        return _csv(brief_b_rows(r), BRIEF_B_HDR, f"brief_B_{stamp}.csv")
+        compact = request.args.get("compact") in ("1", "true", "yes")
+        return _csv(brief_b_rows(r, brief_types(request.args), compact), BRIEF_B_HDR[:4] if compact else BRIEF_B_HDR, f"brief_B_{stamp}.csv")
     return jsonify({"error": "檔案需為 passes.csv／sun.csv／errors.csv／brief_a.csv／brief_b.csv"}), 404

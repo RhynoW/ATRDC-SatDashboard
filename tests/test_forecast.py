@@ -114,6 +114,13 @@ def test_brief_csvs():
     assert b[0] == "經過日期,國際名稱,過頂時間,種類,NORAD,中心點"
     assert b[1] == '12月1日,"X, ""Y""",0027-0031,雷達,3,台北'
     assert b[3] == "12月1日,四維高景2號02星,0627-0630,光學,1,台北"
+    # 客戶「最終輸出格式」：只要光學、4 欄（與 Rust 同一組期望）
+    opt = api_fc.brief_types({"types": "光學"})
+    b = text(api_fc.BRIEF_B_HDR[:4], api_fc.brief_b_rows(r, opt, compact=True))
+    assert b == ["經過日期,國際名稱,過頂時間,種類", "12月1日,四維高景2號02星,0627-0630,光學"]
+    assert len(api_fc.brief_a_rows(r, opt)) == 1, "檔案 A 也套用種類篩選（compact 只影響 B）"
+    assert len(api_fc.brief_b_rows(r, api_fc.brief_types({"types": "雷達,其他"}))) == 1
+    assert api_fc.brief_types({}) is None
     assert api_fc.owner_label("中國", "CIS") == "中共" and api_fc.owner_label("不明", "") == ""
     assert api_fc.owner_label("美國", "CIS") == "美國", "系統分類優先"
     assert api_fc.owner_label("其他", "PRC") == "中共", "未收錄的新物體用 SATCAT 代碼"

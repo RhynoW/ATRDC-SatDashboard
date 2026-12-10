@@ -123,9 +123,9 @@ hr{display:none}
 </div>
 </nav>
 <main>
-<h1 id="atrdc-satdashboard-v033">ATRDC SatDashboard 操作手冊（v0.3.3）</h1>
+<h1 id="atrdc-satdashboard-v034">ATRDC SatDashboard 操作手冊（v0.3.4）</h1>
 <blockquote>
-<p>適用版本：Rust 單機版 v0.3.3（2026-12-10）與線上網頁版。
+<p>適用版本：Rust 單機版 v0.3.4（2026-12-10）與線上網頁版。
 PDF 版：網址 <code>/manual.pdf</code>（手冊頁左上角「⬇ 下載 PDF 版」），目錄、章節互相參照與外部網址都可點選，左側書籤可跳到各節。
 對象：第一次使用本系統的分析人員；不需要寫程式。</p>
 </blockquote>
@@ -1209,6 +1209,7 @@ PDF 版：網址 <code>/manual.pdf</code>（手冊頁左上角「⬇ 下載 PDF 
 <ul>
 <li><strong>自動檢查</strong>：程式啟動 90 秒後檢查一次，之後每 6 小時；來源預設為 STK 13 的 <code>https://stk13-00-duu.agi.com/dist/DataUpdate.zip</code>。以 AGI 同時公布的 SHA-256 判斷是否為新版，有新版才下載，下載後驗證雜湊值，不符就捨棄。</li>
 <li><strong>分日保存</strong>：依 AGI 發布日期存在 <code>data\stk_dataupdate\YYYY-MM-DD\</code>（同一天重新發布時加 <code>_2</code>、<code>_3</code>），預設保留最近 30 版，可在頁面調整。</li>
+<li><strong>指定使用版本</strong>：「使用中版本」區塊顯示目前使用哪一天的版本；在版本清單按「設為使用中」即可指定，按「改回自動使用最新版」取消指定，未指定時自動使用最新版。固定網址 <code>http://&lt;主機&gt;:&lt;埠&gt;/api/stkdata/current/DataUpdate.zip</code> 永遠回傳使用中版本（檔名 DataUpdate.zip），STK 端或其他電腦只要記住這個網址，換版本時在本頁切換即可；<code>/api/stkdata/current</code> 可確認目前是哪一天的版本與其 SHA-256。使用中版本不會被自動清理，刪除前需先取消指定；指定的版本若已不存在，自動改用最新版。指定與取消需編輯者以上；啟用帳號登入時，固定網址同樣需要登入。</li>
 <li><strong>頁面操作</strong>：「立即檢查」、下載任一天的版本、刪除版本；表格列出發布時間、大小、SHA-256 與是否通過 AGI 雜湊驗證。變更來源網址需管理者（只接受 https 的 .zip），立即檢查、保留版數與刪除需編輯者以上。以 <code>--no-update</code> 啟動時不做背景檢查，仍可手動檢查。</li>
 <li><strong>套用到 STK</strong>：先關閉 STK 並備份，再依 STK 的資料更新方式套用下載的 zip（STK 13 的資料目錄為 <code>C:\ProgramData\AGI\STK_ODTK 13</code>）。</li>
 <li>DataUpdate 內的衛星 TLE 在 AGI 打包時已落後數天；要讓 STK 與本系統的過頂時間一致，請改用過頂預報的「TLE（STK 匯入用）」。</li>
@@ -1253,6 +1254,11 @@ SmartScreen 擋下時按「其他資訊」→「仍要執行」。公司電腦�
 </tr>
 </thead>
 <tbody>
+<tr>
+<td>v0.3.4</td>
+<td>2026-12-10</td>
+<td>STK 資料更新頁新增「指定使用版本」與固定網址 <code>/api/stkdata/current/DataUpdate.zip</code>，永遠回傳使用中的 DataUpdate.zip；使用中版本不會被自動清理</td>
+</tr>
 <tr>
 <td>v0.3.3</td>
 <td>2026-12-10</td>

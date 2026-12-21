@@ -60,6 +60,7 @@ const SKY_I18N = {
     ln_events: '凌月事件：{n}（凌月 {t}）', ln_tl: '事件時間軸（月球在地平線上為亮帶）', ln_replay: '重播選取事件',
     ln_none_sel: '尚無事件', ln_dt_before: '距事件 {t}', ln_dt_now: 'T{s} 秒', ln_transit_word: '凌月', ln_near_word: '擦邊',
     ph_new: '新月', ph_wax_cres: '眉月', ph_fq: '上弦月', ph_wax_gib: '盈凸月', ph_full: '滿月', ph_wan_gib: '虧凸月', ph_lq: '下弦月', ph_wan_cres: '殘月',
+    fp_title: '對地通訊圈', fp_deg: '離天底角', fp_lbl: '圈半徑 {r} km · 圈緣仰角 {e}° · 高度 {h} km', hud_link: '通訊圈涵蓋台北: {n}（離天底 {d}°）',
   },
   en: {
     view_sky: 'Sky', view_map: 'Map',
@@ -96,6 +97,7 @@ const SKY_I18N = {
     ln_events: 'Lunar events: {n} ({t} transits)', ln_tl: 'Event timeline (bright band: Moon above horizon)', ln_replay: 'Replay selected event',
     ln_none_sel: 'No event', ln_dt_before: 'Event in {t}', ln_dt_now: 'T{s} s', ln_transit_word: 'Transit', ln_near_word: 'Near miss',
     ph_new: 'New Moon', ph_wax_cres: 'Waxing crescent', ph_fq: 'First quarter', ph_wax_gib: 'Waxing gibbous', ph_full: 'Full Moon', ph_wan_gib: 'Waning gibbous', ph_lq: 'Last quarter', ph_wan_cres: 'Waning crescent',
+    fp_title: 'Comm footprint', fp_deg: 'Off-nadir', fp_lbl: 'Radius {r} km · edge elev. {e}° · alt {h} km', hud_link: 'Footprint covers Taipei: {n} (off-nadir {d}°)',
   },
   ja: {
     view_sky: '天球', view_map: '地図',
@@ -132,6 +134,7 @@ const SKY_I18N = {
     ln_events: '月面通過イベント：{n}（通過 {t}）', ln_tl: 'イベントタイムライン（明るい帯＝月が地平線上）', ln_replay: '選択イベントを再生',
     ln_none_sel: 'イベントなし', ln_dt_before: 'イベントまで {t}', ln_dt_now: 'T{s} 秒', ln_transit_word: '通過', ln_near_word: '接近',
     ph_new: '新月', ph_wax_cres: '三日月', ph_fq: '上弦の月', ph_wax_gib: '十三夜月', ph_full: '満月', ph_wan_gib: '十八夜月', ph_lq: '下弦の月', ph_wan_cres: '有明月',
+    fp_title: '対地通信圏', fp_deg: 'オフナディア角', fp_lbl: '半径 {r} km・圏縁仰角 {e}°・高度 {h} km', hud_link: '通信圏が台北をカバー: {n}（オフナディア {d}°）',
   },
 };
 function lang(){ return (typeof LANG !== 'undefined' && SKY_I18N[LANG]) ? LANG : 'zh'; }
@@ -218,9 +221,23 @@ function lerpPt(p, i, f){
   const e = ua[0] + (ub[0] - ua[0]) * f, n = ua[1] + (ub[1] - ua[1]) * f, u = ua[2] + (ub[2] - ua[2]) * f;
   const m = Math.hypot(e, n, u) || 1;
   let dl = b[4] - a[4]; if(dl > 180) dl -= 360; else if(dl < -180) dl += 360;
-  return {az: (Math.atan2(e, n) / D2R + 360) % 360, el: Math.asin(clamp(u / m, -1, 1)) / D2R,
-          lat: a[3] + (b[3] - a[3]) * f, lon: a[4] + dl * f};
+  const q = {az: (Math.atan2(e, n) / D2R + 360) % 360, el: Math.asin(clamp(u / m, -1, 1)) / D2R,
+             lat: a[3] + (b[3] - a[3]) * f, lon: a[4] + dl * f};
+  q.alt = (a[5] != null && b[5] != null) ? a[5] + (b[5] - a[5]) * f : altFromGeom(q);
+  return q;
 }
+/* 舊版後端軌跡沒有高度欄：由台北仰角與星下點地心角反推（R+h = R·cos ε / cos(ε+λ)） */
+function altFromGeom(q){
+  const lam = fpCentral(OBS.lat, OBS.lon, q.lat, q.lon), e = q.el * D2R, c = Math.cos(e + lam);
+  return c > 0.02 ? R_EARTH * Math.cos(e) / c - R_EARTH : 550;
+}
+/* 對地通訊圈：目前時刻此過頂衛星的圈幾何與是否涵蓋台北 */
+function fpAt(p, ms){
+  const q = passAt(p, ms); if(!q) return null;
+  const g = fpGeom(q.alt, FP.deg);
+  return {q, g, link: fpCentral(OBS.lat, OBS.lon, q.lat, q.lon) <= g.lam};
+}
+function fpShown(p, f){ return FP.mode !== 'off' && (p.key === S.selKey || FP.mode === 'all' || (FP.mode === 'link' && f.link)); }
 function passAt(p, ms){
   if(p.stationary) return lerpPt(p, 0, 0);
   const sec = (ms - S.t0) / 1000, tr = p.track;
@@ -379,6 +396,13 @@ function drawPasses(ctx, ms, proj, u, opt){
       const q = passAt(p, ms);
       if(q){
         const xy = proj(q);
+        if(FP.mode !== 'off'){
+          const f = fpAt(p, ms);
+          if(f && f.link){
+            ctx.beginPath(); ctx.arc(xy[0], xy[1], (sel ? 10.5 : 8.5) * u, 0, 2 * Math.PI);
+            ctx.lineWidth = 1.8 * u; ctx.strokeStyle = '#4ade80'; ctx.stroke();
+          }
+        }
         ctx.beginPath(); ctx.arc(xy[0], xy[1], (sel ? 6.5 : 4.6) * u, 0, 2 * Math.PI);
         ctx.fillStyle = col; ctx.fill(); ctx.lineWidth = (sel ? 2.4 : 1.6) * u; ctx.strokeStyle = '#fff'; ctx.stroke();
         if(S.names && (sel || nActive <= 14 || q.el >= 30) || sel) text(ctx, p.name, xy[0] + 8 * u, xy[1] - 8 * u, 10.5 * u, sel ? '#fff' : col, 'left', sel ? 'bold' : '');
@@ -465,6 +489,36 @@ function drawSky(ctx, cx, cy, R, ms, u, opt){
   return cel;
 }
 
+/* ── 對地通訊圈（地面面板）：隨衛星移動的小圓；涵蓋台北者實線＋淡填色＋連線 ──── */
+function drawFootprints(ctx, ms, cx, cy, R, u){
+  if(FP.mode === 'off') return;
+  const sc = R / S.rangeKm;
+  S.passes.forEach(p => {
+    if(S.hiddenCats.has(p.cat) || !isActive(p, ms)) return;
+    const f = fpAt(p, ms); if(!f || !fpShown(p, f)) return;
+    const sel = p.key === S.selKey, big = f.g.radiusKm > 2.5 * S.rangeKm;
+    const pts = fpRing(f.q.lat, f.q.lon, f.g.lam, 96).map(r => groundXY(r[0], r[1], cx, cy, R));
+    ctx.beginPath(); pts.forEach((xy, i) => i ? ctx.lineTo(xy[0], xy[1]) : ctx.moveTo(xy[0], xy[1])); ctx.closePath();
+    if(!big){ ctx.globalAlpha = f.link ? 0.13 : 0.06; ctx.fillStyle = p.color; ctx.fill(); }
+    ctx.globalAlpha = sel ? 1 : (f.link ? 0.9 : 0.5);
+    ctx.setLineDash(f.link || sel ? [] : [4 * u, 4 * u]);
+    ctx.lineWidth = (sel ? 2.4 : (f.link ? 1.6 : 1.1)) * u; ctx.strokeStyle = sel ? '#fff' : p.color; ctx.stroke();
+    ctx.setLineDash([]);
+    if(f.link){                              // 台北 → 星下點 通訊鏈路示意
+      const s0 = groundXY(f.q.lat, f.q.lon, cx, cy, R);
+      ctx.globalAlpha = 0.85; ctx.strokeStyle = '#4ade80'; ctx.lineWidth = 1.2 * u; ctx.setLineDash([2 * u, 3 * u]);
+      ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(s0[0], s0[1]); ctx.stroke(); ctx.setLineDash([]);
+    }
+    if(sel && !big){
+      const top = groundXY(f.q.lat, f.q.lon, cx, cy, R);
+      ctx.globalAlpha = 1;
+      text(ctx, st('fp_lbl', {r: Math.round(f.g.radiusKm), e: f.g.epsDeg.toFixed(0), h: Math.round(f.q.alt)}),
+           top[0], top[1] - f.g.radiusKm * sc - 8 * u, 10 * u, '#fff', 'center');
+    }
+  });
+  ctx.globalAlpha = 1; ctx.setLineDash([]);
+}
+
 /* ── 地面軌跡面板 ─────────────────────────────────────────────────────────── */
 function buildBorders(gj){
   const path = new Path2D(); let n = 0;
@@ -515,6 +569,7 @@ function drawGround(ctx, cx, cy, R, ms, u, opt){
   for(let d = 500; d <= S.rangeKm; d += 500){
     text(ctx, d + ' km', cx + 3 * u, cy - d * sc - 6 * u, 9 * u, d === 2000 ? '#FFD600' : 'rgba(201,209,217,.7)');
   }
+  drawFootprints(ctx, ms, cx, cy, R, u);
   drawPasses(ctx, ms, q => groundXY(q.lat, q.lon, cx, cy, R), u, opt);
   ctx.restore();
 
@@ -936,7 +991,10 @@ function render(ctx, W, H, ms, opt){
   if(lay === 'lunar') drawLunarScene(ctx, W, H, ms, u, opt, top, bot);
   // HUD
   const nUp = S.passes.filter(p => !S.hiddenCats.has(p.cat) && isActive(p, ms)).length;
-  const hudCount = lay === 'lunar' ? st('ln_events', {n: lunarVisible().length, t: lunarVisible().filter(x => x.kind === 'transit').length}) : st('hud_above') + ': ' + nUp;
+  let nLink = 0;
+  if(FP.mode !== 'off') S.passes.forEach(p => { if(!S.hiddenCats.has(p.cat) && isActive(p, ms)){ const f = fpAt(p, ms); if(f && f.link) nLink++; } });
+  const hudCount = lay === 'lunar' ? st('ln_events', {n: lunarVisible().length, t: lunarVisible().filter(x => x.kind === 'transit').length})
+    : st('hud_above') + ': ' + nUp + (FP.mode !== 'off' ? '   ' + st('hud_link', {n: nLink, d: FP.deg}) : '');
   text(ctx, cst(ms, true) + '   (' + utcStr(ms) + ')', 12 * u, 16 * u, 13 * u, '#e6edf3', 'left', 'bold');
   text(ctx, st('taipei') + ' ' + OBS.lat.toFixed(2) + '°N ' + OBS.lon.toFixed(2) + '°E   ' + hudCount,
        12 * u, 33 * u, 10.5 * u, '#8b949e');
@@ -1207,6 +1265,8 @@ function buildUI(){
         '<span data-sk="lunar_kind"></span> <select id="sk-lkind"><option value="all" data-sk="lf_all"></option><option value="transit" data-sk="lf_transit"></option></select></div>' +
         '<div class="sk-row"><label><input type="checkbox" id="sk-lreplay" checked> <span data-sk="ln_replay"></span></label></div></div>' +
         '<div class="sk-row"><label><input type="checkbox" id="sk-auto"> <span data-sk="auto_cycle"></span></label> <select id="sk-autosec"><option value="5">5</option><option value="8" selected>8</option><option value="15">15</option><option value="30">30</option></select></div>' +
+        '<div class="sk-row"><span data-sk="fp_title"></span> <select class="fp-mode" id="sk-fp-mode"><option value="all"></option><option value="link"></option><option value="off"></option></select></div>' +
+        '<div class="sk-row"><span data-sk="fp_deg"></span> <input type="number" class="fp-deg" id="sk-fp-deg" min="5" max="80" step="1"> ° <span class="fp-note"></span></div>' +
         '<div class="sk-row"><span data-sk="range"></span> <select id="sk-range"><option value="2000">2000 km</option><option value="2500">2500 km</option></select></div>' +
         '<div class="sk-row"><span data-sk="hours"></span> <select id="sk-hours"><option value="1">1</option><option value="2" selected>2</option><option value="3">3</option><option value="6">6</option></select> <span data-sk="h_unit"></span> ' +
         '<button type="button" id="sk-reload" class="sk-btn"></button></div>' +
@@ -1254,6 +1314,10 @@ function buildUI(){
     if(VIEW === 'sky' && (e.key === 'v' || e.key === 'V') && !/INPUT|SELECT|TEXTAREA/.test((e.target.tagName || ''))) cycleLayout();
   });
   $('#sk-range').addEventListener('change', e => { S.rangeKm = +e.target.value; S.dirty = true; });
+  $('#sk-fp-mode').addEventListener('change', e => fpSet({mode: e.target.value}));
+  $('#sk-fp-deg').addEventListener('change', e => fpSet({deg: e.target.value}));
+  FP.listeners.push(() => { S.dirty = true; });
+  fpSyncControls();
   ROOT.querySelectorAll('[data-opt]').forEach(cb => cb.addEventListener('change', () => { S[cb.dataset.opt] = cb.checked; S.cel = {ms: null, v: null}; S.dirty = true; }));
   $('#sk-ex-go').addEventListener('click', exportAnim);
   $('#sk-ex-png').addEventListener('click', snapshotPng);

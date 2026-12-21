@@ -45,6 +45,9 @@ const I18N = {
     passes_none: '24 小時內無衛星通過記錄',
     pass_duration: '持續時間 {m} 分 {s} 秒',
     init_fail: '初始化失敗: {msg}',
+    fp_title: '對地通訊圈', fp_mode_off: '關閉', fp_mode_link: '僅涵蓋台北者', fp_mode_all: '全部過頂衛星',
+    fp_deg: '離天底角', fp_note: '550 km 高度：圈半徑約 {r} km，圈緣仰角 {e}°',
+    status_link: '涵蓋台北',
   },
   ja: {
     doc_title: '台北カバレッジ分析 — Cesium 2D',
@@ -82,6 +85,9 @@ const I18N = {
     passes_none: '24時間以内に衛星の通過はありません',
     pass_duration: '通過時間 {m}分{s}秒',
     init_fail: '初期化に失敗しました: {msg}',
+    fp_title: '対地通信圏', fp_mode_off: 'オフ', fp_mode_link: '台北を含むもののみ', fp_mode_all: '上空の全衛星',
+    fp_deg: 'オフナディア角', fp_note: '高度550 km：半径約 {r} km、圏縁の仰角 {e}°',
+    status_link: '台北をカバー',
   },
   en: {
     doc_title: 'Taipei Coverage Analysis — Cesium 2D',
@@ -119,6 +125,9 @@ const I18N = {
     passes_none: 'No satellite passes in the next 24 hours',
     pass_duration: 'Duration: {m} min {s} sec',
     init_fail: 'Initialization failed: {msg}',
+    fp_title: 'Ground Comm Footprint', fp_mode_off: 'Off', fp_mode_link: 'Only those covering Taipei', fp_mode_all: 'All overhead satellites',
+    fp_deg: 'Off-nadir angle', fp_note: 'At 550 km: radius ≈ {r} km, edge elevation {e}°',
+    status_link: 'Covering Taipei',
   },
 };
 const LOCALE_MAP = {zh:'zh-TW', en:'en-US', ja:'ja-JP'};
@@ -151,7 +160,77 @@ function setLang(lang){
 
   if(_refreshUI) _refreshUI();
   if(window.TaipeiSky) window.TaipeiSky.onLang();
+  fpSyncControls();
 }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   衛星對地通訊圈（天球／地圖兩種檢視共用）
+   幾何：球形地球 R=6371 km；天線半錐角＝離天底角 η（off-nadir）。
+     sin(η)·(R+h)/R = cos(ε)  →  ε＝圈緣地面仰角
+     λ＝90° − η − ε             →  圈半徑（地心角），地面半徑 R·λ
+   若 sin(η)·(R+h)/R ≥ 1，錐角超出地球邊緣，圈＝整個可見地平圈 λ＝acos(R/(R+h))。
+   台北落在圈內 ⇔ 台北到星下點的地心角 ≤ λ（等價於台北仰角 ≥ ε）。
+   ═══════════════════════════════════════════════════════════════════════════ */
+const FP_R = 6371.0;
+const FP_MODES = ['off', 'link', 'all'];
+const FP = {mode: 'all', deg: 50, listeners: []};
+try{
+  const s = JSON.parse(localStorage.getItem('taipei_fp') || '{}');
+  if(FP_MODES.indexOf(s.mode) >= 0) FP.mode = s.mode;
+  if(+s.deg >= 5 && +s.deg <= 80) FP.deg = +s.deg;
+}catch(e){ /* noop */ }
+function fpSet(patch){
+  if(patch.mode !== undefined && FP_MODES.indexOf(patch.mode) >= 0) FP.mode = patch.mode;
+  if(patch.deg !== undefined){
+    const d = Math.round(+patch.deg);
+    if(isFinite(d)) FP.deg = Math.max(5, Math.min(80, d));
+  }
+  try{ localStorage.setItem('taipei_fp', JSON.stringify({mode: FP.mode, deg: FP.deg})); }catch(e){ /* noop */ }
+  fpSyncControls();
+  FP.listeners.forEach(f => { try{ f(); }catch(e){ console.warn(e); } });
+}
+/** 由高度（km）與離天底角（度）求通訊圈：lam＝地心角（rad）、radiusKm、epsDeg＝圈緣仰角、limited＝受地平限制 */
+function fpGeom(altKm, etaDeg){
+  const rs = FP_R + Math.max(1, altKm || 0), eta = etaDeg * Math.PI / 180;
+  const s = Math.sin(eta) * rs / FP_R;
+  if(s >= 1){
+    const lam = Math.acos(FP_R / rs);
+    return {lam, radiusKm: lam * FP_R, epsDeg: 0, limited: true};
+  }
+  const eps = Math.acos(s), lam = Math.PI / 2 - eta - eps;
+  return {lam, radiusKm: lam * FP_R, epsDeg: eps * 180 / Math.PI, limited: false};
+}
+/** 兩點地心角（rad） */
+function fpCentral(lat1, lon1, lat2, lon2){
+  const D = Math.PI / 180, p1 = lat1 * D, p2 = lat2 * D, dl = (lon2 - lon1) * D;
+  const c = Math.sin(p1) * Math.sin(p2) + Math.cos(p1) * Math.cos(p2) * Math.cos(dl);
+  return Math.acos(Math.max(-1, Math.min(1, c)));
+}
+/** 以星下點為圓心、地心角 lam 的小圓，回傳 [[lat,lon],…]（度，閉合） */
+function fpRing(lat, lon, lam, n){
+  const D = Math.PI / 180, la0 = lat * D, lo0 = lon * D, out = [];
+  n = n || 72;
+  for(let i = 0; i <= n; i++){
+    const b = i / n * 2 * Math.PI;
+    const la = Math.asin(Math.sin(la0) * Math.cos(lam) + Math.cos(la0) * Math.sin(lam) * Math.cos(b));
+    const lo = lo0 + Math.atan2(Math.sin(b) * Math.sin(lam) * Math.cos(la0), Math.cos(lam) - Math.sin(la0) * Math.sin(la));
+    out.push([la / D, ((lo / D + 540) % 360) - 180]);
+  }
+  return out;
+}
+/** 地圖檢視圖例中的通訊圈控制項 */
+function fpSyncControls(){
+  document.querySelectorAll('.fp-mode').forEach(sel => {
+    sel.value = FP.mode;
+    [...sel.options].forEach(o => { o.textContent = t('fp_mode_' + o.value); });
+  });
+  document.querySelectorAll('.fp-deg').forEach(inp => { if(document.activeElement !== inp) inp.value = FP.deg; });
+  document.querySelectorAll('.fp-note').forEach(el => {
+    const g = fpGeom(550, FP.deg);
+    el.textContent = tpl('fp_note', {r: Math.round(g.radiusKm), e: g.epsDeg.toFixed(0)});
+  });
+}
+window.fpSet = fpSet;
 
 function startApp(){
 
@@ -169,6 +248,7 @@ let coverageData=null, passesData=null;
 let activePanelTab='overview';
 let activeCatFilter=null;
 let _plotted={};   // 各類別圖上實繪顆數（與分類概況面板同步）
+let _linkCount=0;  // 對地通訊圈涵蓋台北的過頂衛星數
 
 // ── Timeline state ─────────────────────────────────────────────────────────
 let _tlMin=0;            // minutes offset from now (0=now, negative=past)
@@ -336,6 +416,7 @@ function _updateMarkers(){
   satDs.entities.suspendEvents();
   satDs.entities.removeAll();
   _plotted={};
+  _linkCount=0;
   Object.entries(coverageData.categories).forEach(([catId,cd])=>{
     if(activeCatFilter&&activeCatFilter!==catId){_plotted[catId]=0;return;}
     const col=Cesium.Color.fromCssColorString(cd.color);
@@ -344,6 +425,20 @@ function _updateMarkers(){
     const satsToPlot=allSats.length>300?allSats.filter(s=>s.visible):allSats;
     _plotted[catId]=satsToPlot.length;
     satsToPlot.forEach(s=>{
+      // 對地通訊圈：僅畫台北過頂（仰角 ≥ 遮蔽角）的衛星；「僅涵蓋台北者」再篩台北在圈內者
+      if(FP.mode!=='off'&&s.visible&&s.alt_km>0){
+        const g=fpGeom(s.alt_km,FP.deg);
+        const link=fpCentral(TAIPEI_LAT,TAIPEI_LON,s.lat,s.lon)<=g.lam;
+        if(link) _linkCount++;
+        if(FP.mode==='all'||link){
+          satDs.entities.add({polyline:{
+            positions:Cesium.Cartesian3.fromDegreesArray([].concat(...fpRing(s.lat,s.lon,g.lam,72).map(q=>[q[1],q[0]]))),
+            width:link?2:1,
+            material:new Cesium.ColorMaterialProperty(col.withAlpha(link?0.9:0.22)),
+            arcType:Cesium.ArcType.GEODESIC,
+          }});
+        }
+      }
       satDs.entities.add({
         id:'sat_'+s.norad_id,
         position:Cesium.Cartesian3.fromDegrees(s.lon,s.lat,0),
@@ -485,6 +580,8 @@ function _updateStatus(){
   document.getElementById('st-visible').textContent=vis;
   const sp=document.getElementById('st-plotted');
   if(sp) sp.textContent=plot;
+  const sl=document.getElementById('st-link');
+  if(sl) sl.textContent=FP.mode==='off'?'—':_linkCount;
   const t=new Date(coverageData.timestamp);
   document.getElementById('st-time').textContent=
     new Date(t.getTime()+8*3600*1000).toISOString().replace('T',' ').slice(11,19)+' CST';
@@ -618,6 +715,7 @@ init().catch(e=>{
 });
 
 window.switchPanelTab=switchPanelTab;
+FP.listeners.push(()=>_updateMarkers());
 window.toggleCatFilter=toggleCatFilter;
 window.refreshAll=refreshAll;
 

@@ -105,6 +105,15 @@
         <div style="width:14px;height:3px;background:#FFD600;border-radius:1px;flex-shrink:0"></div>
         <span style="font-size:10px;color:#8b949e" data-i18n="legend_circle_note">2000 km 覆蓋圈</span>
       </div>
+      <div class="fp-box">
+        <div class="fp-head" data-i18n="fp_title">對地通訊圈</div>
+        <select class="fp-mode" onchange="fpSet({mode:this.value})">
+          <option value="all">全部過頂衛星</option><option value="link">僅涵蓋台北者</option><option value="off">關閉</option>
+        </select>
+        <label class="fp-degrow"><span data-i18n="fp_deg">離天底角</span>
+          <input type="number" class="fp-deg" min="5" max="80" step="1" value="50" onchange="fpSet({deg:this.value})"/>&#176;</label>
+        <div class="fp-note"></div>
+      </div>
     </div>
     <!-- Timeline bar -->
     <div id="timeline">
@@ -123,6 +132,7 @@
       <div class="sitem"><span data-i18n="status_total">衛星</span> <span id="st-total">&#8212;</span></div>
       <div class="sitem"><span data-i18n="status_visible">可見</span> <span id="st-visible">&#8212;</span></div>
       <div class="sitem"><span data-i18n="status_plotted">圖上</span> <span id="st-plotted">&#8212;</span></div>
+      <div class="sitem"><span data-i18n="status_link">涵蓋台北</span> <span id="st-link">&#8212;</span></div>
       <div class="sitem"><span data-i18n="status_time">時刻</span> <span id="st-time">&#8212;</span></div>
     </div>
   </div>

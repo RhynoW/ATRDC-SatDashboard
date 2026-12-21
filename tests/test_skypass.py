@@ -42,7 +42,8 @@ def test_track_fields_and_ranges(patch_idx):
     for p in d["passes"]:
         assert p["norad_id"] == 90000 and p["cat"] == "STARLINK"
         prev_t = -1
-        for t, az, el, lat, lon in p["track"]:
+        for t, az, el, lat, lon, alt in p["track"]:
+            assert 300.0 <= alt <= 600.0    # ISS 級測試星高度（通訊圈計算用）
             assert t > prev_t
             prev_t = t
             assert 0.0 <= az < 360.0

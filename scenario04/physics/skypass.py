@@ -62,7 +62,7 @@ def predict_taipei_sky_passes(
     """自 ts 起 hours 小時內，各類別最大仰角 ≥ min_el 者之過頂軌跡。
 
     每類別取最大仰角最高之 max_per_cat 筆（再依升起時間排序），
-    track 為 [相對 ts 之秒數, 方位角°(北=0 順時針), 仰角°, 星下點緯度°, 星下點經度°]。
+    track 為 [相對 ts 之秒數, 方位角°(北=0 順時針), 仰角°, 星下點緯度°, 星下點經度°, 高度 km]。
     """
     if ts.tzinfo is None:
         ts = ts.replace(tzinfo=timezone.utc)
@@ -131,6 +131,7 @@ def compute_sky_window(
             el = np.where(e_raw == 0, el, -90.0)
             az = np.rad2deg(np.arctan2(east, north)) % 360.0
             sub_lat, sub_lon = _subpoint_deg(xe, ye, ze)
+            alt = np.sqrt(xe ** 2 + ye ** 2 + ze ** 2) - 6371.0   # 球形地球高度（前端通訊圈用）
 
             for k in np.where((el >= mask_deg).any(axis=1))[0]:
                 nid = chunk[k]
@@ -144,7 +145,7 @@ def compute_sky_window(
                         "norad_id": nid, "name": name, "cat": cat, "color": cfg["color"],
                         "off": offs[a:b + 1].copy(), "az": az[k, a:b + 1].copy(),
                         "el": el[k, a:b + 1].copy(), "lat": sub_lat[k, a:b + 1].copy(),
-                        "lon": sub_lon[k, a:b + 1].copy(),
+                        "lon": sub_lon[k, a:b + 1].copy(), "alt": alt[k, a:b + 1].copy(),
                     })
     return {"t0": t0, "step_sec": float(step_sec), "mask_deg": mask_deg, "passes": passes}
 
@@ -220,7 +221,8 @@ def _sky_pass_dict(p: dict, a: int, b: int, mx: int, win: dict, lo: float, hi: f
     clipped_start = bool(off[a] - lo < step - eps)     # 第一點即時窗第一個取樣點
     clipped_end = bool(hi - off[b] < step - eps)       # 最後一點即時窗最後一個取樣點
     track = [[int(off[i] - delta), round(float(p["az"][i]), 1), round(float(p["el"][i]), 1),
-              round(float(p["lat"][i]), 2), round(float(p["lon"][i]), 2)] for i in range(a, b + 1)]
+              round(float(p["lat"][i]), 2), round(float(p["lon"][i]), 2)]
+             + ([round(float(p["alt"][i]), 1)] if "alt" in p else []) for i in range(a, b + 1)]
     stationary = bool(
         clipped_start and clipped_end
         and float(np.ptp(el)) < _STATIONARY_DEG

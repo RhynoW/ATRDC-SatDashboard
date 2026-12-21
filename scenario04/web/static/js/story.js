@@ -505,19 +505,20 @@ async function getStoryList(){
   catch(e){ STORY_LIST_CACHE = []; }
   return STORY_LIST_CACHE;
 }
+/* 語言版本命名：中文為主檔 {id}，英文 {id}-en、日文 {id}-ja */
+const LANG_SUFFIX_RE = /-(en|ja)$/;
+function storyBase(sid){ return String(sid || '').replace(LANG_SUFFIX_RE, ''); }
+function storyLangOf(sid){ const m = String(sid || '').match(LANG_SUFFIX_RE); return m ? m[1] : 'zh'; }
 async function findLangVariant(sid, targetLang){
   if(!sid) return null;
   const list = await getStoryList();
   const ids = new Set(list.map(s => s.id));
-  if(targetLang === 'ja'){
-    if(sid.endsWith('-ja')) return null;
-    const cand = sid + '-ja';
-    return ids.has(cand) ? cand : null;
-  }
-  if(sid.endsWith('-ja')){
-    const cand = sid.slice(0, -3);
-    return ids.has(cand) ? cand : null;
-  }
+  const base = storyBase(sid);
+  const want = targetLang === 'zh' ? base : base + '-' + targetLang;
+  if(want === sid) return null;
+  if(ids.has(want)) return want;
+  // 目標語言沒有譯本：從其他語言版本退回中文主檔
+  if(sid !== base && ids.has(base)) return base;
   return null;
 }
 
@@ -579,7 +580,15 @@ function provHtml(){
 async function renderList(){
   const wrap = $id('wrap');
   const r = await fetch('/api/story/list');
-  const list = await r.json();
+  const all = await r.json();
+  // 同一故事有多語版本時，只列目前語言那一版（沒有該語言譯本則列中文主檔）
+  const ids = new Set(all.map(s => s.id));
+  const list = all.filter(s => {
+    const base = storyBase(s.id), lg = storyLangOf(s.id);
+    if(LANG === 'zh') return lg === 'zh' || !ids.has(base);
+    if(lg === LANG) return true;
+    return lg === 'zh' ? !ids.has(base + '-' + LANG) : !ids.has(base);
+  });
   // 清單頁不用滿頁吸附（否則 hero 100vh + mandatory snap 會把頁面吸回頂端、卡片永遠捲不到）
   document.documentElement.classList.add('nosnap');
   document.title = t('doc_title_list');
@@ -1589,5 +1598,11 @@ function startTour(totalSec){
 }
 
 applyStaticI18n();
-if(window.STORY_ID) renderStory(window.STORY_ID);
+if(window.STORY_ID){
+  // 依目前介面語言自動改載入對應譯本（例：多語站預設英文，開啟中文主檔時改載入 {id}-en）
+  findLangVariant(window.STORY_ID, LANG).then(v => {
+    if(v){ history.replaceState({}, '', '/story/' + v + location.search + location.hash); }
+    renderStory(v || window.STORY_ID);
+  }, () => renderStory(window.STORY_ID));
+}
 else renderList();

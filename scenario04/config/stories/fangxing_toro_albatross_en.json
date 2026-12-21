@@ -1,0 +1,166 @@
+{
+  "id": "fangxing-toro-albatross-en",
+  "title": "Pyras TORO (Albatross) CubeSats: From a 3U Pathfinder to an 8U Ocean-Sensing and Communications Constellation",
+  "subtitle": "After the 3U pathfinder TORO, the first two of four planned 8U CubeSats in Phase 2: Albatross-1 (TORO-2) and Albatross-2 (TORO-3)",
+  "hero_note": "This story uses public TLEs from this system's database to show the orbital status of the three Albatross satellites built by Pyras (Fang Xing Technology). Mission specifications, payloads, catalog mapping and on-orbit progress are summarized from the mission operator's public information. Public TLEs show orbital trends only and cannot independently prove payload operation or mission performance.",
+  "updated": "2026-12-21",
+  "sections": [
+    {
+      "type": "text",
+      "anchor": "intro",
+      "title": "Introduction: from a 3U pathfinder to an 8U constellation",
+      "dur": 5,
+      "body": "After validating its basic technology with the 3U pathfinder CubeSat “Albatross” (TORO) in August 2024, Pyras (Fang Xing Technology) entered Phase 2: four 8U CubeSats (about 10 × 22.6 × 45.5 cm, ≤ 15 kg each), launched in batches to build an integrated ocean remote-sensing and communications constellation. The first two Phase 2 satellites — Albatross-1 (TORO-2) and Albatross-2 (TORO-3) — launched in November 2025 and March 2026, so all three satellites now have public TLEs. Orbital status in this story comes from public TLEs in this system's database; mission specifications, payloads and on-orbit progress are taken from the mission operator's public information and have not been independently verified by this system."
+    },
+    {
+      "type": "positions",
+      "anchor": "fleet-positions",
+      "title": "① Latest TLE-propagated positions of the three satellites (3D, cycling in launch order)",
+      "dur": 8,
+      "mode": "ids",
+      "ids": [
+        60530,
+        66759,
+        68481
+      ],
+      "sequence": true,
+      "globe": true,
+      "body": "The three Albatross satellites: the 3U pathfinder TORO (NORAD 60530), Albatross-1 TORO-2 (66759) and Albatross-2 TORO-3 (68481). All three are in sun-synchronous orbits with inclinations of about 97.4°–97.8°; mean altitudes are about 576 km, 497 km and 590 km respectively. Click any satellite to switch manually."
+    },
+    {
+      "type": "table",
+      "anchor": "fleet-switch",
+      "title": "① Supplement: browse the three satellites in 3D on the main page",
+      "dur": 3,
+      "columns": [
+        "Satellite",
+        "Open in 3D on main page"
+      ],
+      "rows": [
+        [
+          "Albatross (TORO, 3U pathfinder, NORAD 60530)",
+          "[Open in 3D on main page →](/?norad=60530)"
+        ],
+        [
+          "Albatross-1 (TORO-2, 8U, NORAD 66759)",
+          "[Open in 3D on main page →](/?norad=66759)"
+        ],
+        [
+          "Albatross-2 (TORO-3, 8U, NORAD 68481)",
+          "[Open in 3D on main page →](/?norad=68481)"
+        ],
+        [
+          "All three together",
+          "[Open in 3D on main page →](/?norad=60530,66759,68481)"
+        ]
+      ],
+      "note": "Each link flies the main-page 3D globe directly to that satellite. “All three together” marks the three satellites in different colors and frames a view that includes all of them."
+    },
+    {
+      "type": "table",
+      "anchor": "compare",
+      "title": "② Phase 2 8U satellites: Albatross-1 vs Albatross-2",
+      "dur": 8,
+      "columns": [
+        "Item",
+        "Albatross-1 (TORO-2)",
+        "Albatross-2 (TORO-3)"
+      ],
+      "rows": [
+        [
+          "Platform",
+          "8U CubeSat",
+          "8U CubeSat"
+        ],
+        [
+          "Core mission",
+          "Continues ocean-color remote sensing and fishing-ground exploration, adding communications application tests",
+          "Continues ocean-color observation and data applications, and carries the “TASA star tracker” payload to validate attitude determination"
+        ],
+        [
+          "Technical progress",
+          "Upgrades from the pathfinder's single 3U ocean-color camera to an 8U platform with more payload space and integrated communications",
+          "Uses the star tracker to improve attitude determination and pointing accuracy, strengthening imaging and mission performance"
+        ],
+        [
+          "Launch",
+          "November 2025 on SpaceX Transporter-15 (same flight as Formosat-8 FS-8A)",
+          "Evening of 30 March 2026 on SpaceX Transporter-16"
+        ],
+        [
+          "Latest on-orbit status",
+          "Reached a mission orbit of about 510 km and is operating normally, validating basic ocean-color and communications functions",
+          "Reached an orbit of about 590 km, established contact with the ground station soon after separation, and continues on-orbit validation"
+        ]
+      ],
+      "note": "This table summarizes the mission operator's public information; these are the operator's claims, not results independently verified by this system. Both altitudes agree with this system's TLEs: TORO-2 mean altitude about 497–506 km (operator: “about 510 km”), TORO-3 about 590 km."
+    },
+    {
+      "type": "table",
+      "anchor": "roster",
+      "title": "③ Catalog mapping and TLE records in this system",
+      "dur": 8,
+      "columns": [
+        "Satellite",
+        "NORAD / international designator",
+        "Launch flight and date",
+        "Catalog name",
+        "TLE records in this system"
+      ],
+      "rows": [
+        [
+          "Albatross (TORO, 3U pathfinder)",
+          "60530 / 2024-149BQ",
+          "Transporter-11, 2024-08-16 UTC (17 August Taiwan time)",
+          "Operator: TORO; GCAT lists TORO (TASA); the Space-Track catalog still shows “OBJECT BQ”, country TBD",
+          "661 records, 2026-03-31 to 2026-12-20; mean altitude about 579 → 576 km"
+        ],
+        [
+          "Albatross-1 (TORO-2, 8U)",
+          "66759 / 2025-276CX",
+          "Transporter-15, 2025-11-28",
+          "Operator says databases list it as TORO2 (no hyphen; alias TORO-8U-1); the Space-Track catalog obtained by this system currently shows “OBJECT CX”, country TBD",
+          "595 records, 2026-04-01 to 2026-12-20; mean altitude about 506 → 497 km"
+        ],
+        [
+          "Albatross-2 (TORO-3, 8U)",
+          "68481 / 2026-067BT",
+          "Transporter-16, 2026-03-30",
+          "Space-Track “TORO-3”, country TWN; GCAT owner TASA",
+          "606 records, 2026-04-17 to 2026-12-20; mean altitude about 592 → 590 km"
+        ]
+      ],
+      "note": "Checked 2026-12-21. The NORAD mapping follows information provided by the mission operator. TORO-2 may appear as “TORO2” without a hyphen or under the mission alias “TORO-8U-1”, so a search for “TORO-2” easily misses it — query by NORAD 66759 instead. This system has no documentary proof of the catalog mapping for the three satellites; it is a cross-check of the operator's statements against public catalogs."
+    },
+    {
+      "type": "sat",
+      "anchor": "sat-trend",
+      "title": "④ Daily orbital-element trends: three satellites compared",
+      "dur": 12,
+      "norads": [
+        66759,
+        68481,
+        60530
+      ],
+      "row": true,
+      "autoplay": true,
+      "height": 720,
+      "body": "Daily orbital elements of the three satellites since their first TLEs available to this system (SGP4/TLE mean-element trends, not precise ephemerides). Rechecked through 2026-12-20: TORO-2 semi-major axis about 6,884.0 → 6,875.3 km (about −8.7 km over 263 days; lowest altitude, strongest drag, fastest decay); TORO-3 about 6,969.9 → 6,968.4 km (about −1.5 km over 247 days); TORO about 6,957.0 → 6,954.4 km (about −2.6 km over 264 days). The largest single change between consecutive TLEs is about 0.14, 0.04 and 0.05 km respectively, all below this system's 0.5 km LEO maneuver threshold. The pattern matches slow decay from atmospheric drag; no maneuver signal was observed."
+    },
+    {
+      "type": "text",
+      "anchor": "closing",
+      "title": "Conclusion: the next step in building the constellation",
+      "dur": 4,
+      "body": "Phase 2 plans four 8U CubeSats, two of which have launched; together with the 3U pathfinder, three satellites are now in orbit and can all be monitored in this system for orbital decay and pass times. TORO-2 has the lowest orbit (about 500 km) and decays about 3–6 times faster than the other two, making it the focus for future orbital-lifetime observation. When the remaining two 8U satellites launch, their NORAD numbers can be added to this story. Public TLEs show only orbital state and cannot prove the results of payload tasks such as ocean-color sensing, communications tests or star-tracker attitude determination."
+    },
+    {
+      "type": "text",
+      "anchor": "provenance-note",
+      "title": "Data sources and interpretation",
+      "dur": 3,
+      "body": "Orbital statistics (TLE counts, periods, semi-major-axis and altitude trends, maneuver detection) are data from this system's database; catalog names and countries come from the Space-Track satellite catalog (SATCAT) and Jonathan McDowell's GCAT. Descriptions of satellite specifications, missions, payloads, launch flights, NORAD mapping and on-orbit progress are summarized from the mission operator's public information; they are the operator's claims, not results independently verified by this system."
+    }
+  ],
+  "lang": "en"
+}

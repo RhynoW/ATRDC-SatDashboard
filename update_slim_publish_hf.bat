@@ -16,6 +16,8 @@ rem    Big5 全形括號「）」的第二個位元組是 0x5E，也就是 cmd 的跳脫字元 ^，
 rem    放在 echo 行尾會把下一行接進 echo，2026-09-23 曾因此讓 if 判斷被吃掉、誤走 dryrun。
 rem ============================================================
 setlocal
+rem Python 3.13 (has flask/spacetrack/skyfield/huggingface_hub); bare "python" may resolve to a venv without flask
+set PY=py -3.13
 set PYTHONIOENCODING=utf-8
 set APP=%~dp0
 set APP=%APP:~0,-1%
@@ -35,7 +37,7 @@ if "%SKIPBUILD%"=="1" goto :skipfetch
 if "%NOFETCH%"=="1" goto :skipfetch
 echo [%TIME:~0,8%] [0/4] Daily incremental TLE fetch from Space-Track ...
 cd /d "%PARENT%"
-python download_TLE_unified.py --mode spacetrack
+%PY% download_TLE_unified.py --mode spacetrack
 if not "%errorlevel%"=="0" goto :fail
 :skipfetch
 if "%SKIPBUILD%"=="1" (
@@ -44,7 +46,7 @@ if "%SKIPBUILD%"=="1" (
 )
 echo [%TIME:~0,8%] [1/4] Rebuild top-level slim DB - recent 30 days plus whitelist history, 15-60 s ...
 cd /d "%PARENT%"
-python prc_maneuver\build_slim_db.py --slim-only --keep-lines --recent-days 30
+%PY% prc_maneuver\build_slim_db.py --slim-only --keep-lines --recent-days 30
 if not "%errorlevel%"=="0" goto :fail
 
 :merge
@@ -56,7 +58,7 @@ if not exist "%PARENT%\space_db_slim.duckdb" (
 copy /y "%PARENT%\space_db_slim.duckdb" "%APP%\DB\space_db_slim.duckdb" >nul
 if not "%errorlevel%"=="0" goto :fail
 cd /d "%APP%"
-python tools\merge_storymap_tle.py
+%PY% tools\merge_storymap_tle.py
 if not "%errorlevel%"=="0" goto :fail
 
 echo [%TIME:~0,8%] [3/4] Copy to deploy copy scenario04\DB for local run.py ...
@@ -70,11 +72,16 @@ if "%DRYRUN%"=="1" (
   goto :ok
 )
 echo [%TIME:~0,8%] [4/4] Upload %DBMB% MB to HF Dataset, squash history, restart both Spaces, 1-10 min ...
-python tools\publish_db_to_dataset.py
+%PY% tools\publish_db_to_dataset.py
 if not "%errorlevel%"=="0" goto :fail
+echo [%TIME:~0,8%] [4b/4] Publish DB to Rust standalone dataset RhynoWu/Rust_SatDashboard, zstd 2-5 min ...
+cd /d "%PARENT%\RUST_SatDashboard"
+%PY% scripts\publish_hf.py --skip-exe
+if not "%errorlevel%"=="0" echo [WARN] Rust standalone DB publish failed - Spaces are updated; rerun: py -3.13 scripts\publish_hf.py --skip-exe
+cd /d "%APP%"
 
 :ok
-python -c "import json,urllib.request as u;[print(s,'sha',(d.get('sha') or '')[:8],'stage',d.get('stage')) for s in ('RhynoWu/ATRDC-SatDashboard','RhynoWu/ATRDC-SatDashboard-i18n') for d in [json.load(u.urlopen('https://huggingface.co/api/spaces/'+s+'/runtime',timeout=30))]]"
+%PY% -c "import json,urllib.request as u;[print(s,'sha',(d.get('sha') or '')[:8],'stage',d.get('stage')) for s in ('RhynoWu/ATRDC-SatDashboard','RhynoWu/ATRDC-SatDashboard-i18n') for d in [json.load(u.urlopen('https://huggingface.co/api/spaces/'+s+'/runtime',timeout=30))]]"
 echo [%TIME:~0,8%] [OK] done - Spaces return to RUNNING with the new DB in about 1-3 min
 exit /b 0
 :fail

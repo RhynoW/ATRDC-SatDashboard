@@ -194,3 +194,57 @@ def breakup():
         _CACHE.popitem(last=False)
     _CACHE[key] = (bucket, out.encode("utf-8"))
     return _raw(_CACHE[key][1])
+
+
+# ── 天文觀測夢魘（Rust 單機版 games_astro.rs 的 numpy 移植，見 games_astro.py）──────
+_ASTRO_BUSY = threading.Lock()
+_ASTRO_CACHE: OrderedDict[str, tuple[int, dict]] = OrderedDict()
+_ASTRO_CAT: dict = {"key": None, "cat": None}
+
+
+def _astro_catalog():
+    from .games_astro import build_catalog
+    idx = get_sat_index()
+    key = f"{id(idx)}:{len(idx)}"
+    with _CAT_LOCK:
+        if _ASTRO_CAT["key"] != key:
+            rows = [(i.get("name") or f"NORAD-{nid}", i.get("purpose") or "", i.get("constellation") or "", i["line1"], i["line2"])
+                    for nid, i in sorted(idx.items()) if i.get("line1") and i.get("line2")]
+            _ASTRO_CAT.update(key=key, cat=build_catalog(rows))
+            logger.info("天文觀測夢魘目錄：%d 筆", len(rows))
+        return _ASTRO_CAT["key"], _ASTRO_CAT["cat"]
+
+
+@bp.post("/api/games/astro")
+def astro():
+    from .games_astro import AstroError, run as astro_run
+    rq = request.get_json(silent=True)
+    if not isinstance(rq, dict):
+        return _error("請求需為 JSON 物件")
+    cat_key, cat = _astro_catalog()
+    key = cat_key + "|" + json.dumps(rq, sort_keys=True, ensure_ascii=False)
+    bucket = int(time.time()) // CACHE_SECS
+    hit = _ASTRO_CACHE.get(key)
+    if hit and hit[0] == bucket:
+        _ASTRO_CACHE.move_to_end(key)
+        return json_response(hit[1])
+    if not _ASTRO_BUSY.acquire(blocking=False):
+        resp = _error("另一個天文觀測模擬正在計算", 429, retry_after=3)
+        resp.headers["Retry-After"] = "3"
+        return resp
+    try:
+        d = astro_run(rq, cat)
+    except AstroError as e:
+        return _error(str(e))
+    except Exception:  # noqa: BLE001
+        logger.exception("天文觀測夢魘計算失敗")
+        return _error("計算失敗", 500)
+    finally:
+        _ASTRO_BUSY.release()
+    logger.info("天文觀測夢魘：物件 %d、光跡 %d（%.1f 秒）", d["objects"], len(d["streaks"]), d["elapsed_s"])
+    for k in [k for k, v in _ASTRO_CACHE.items() if v[0] != bucket or k == key]:
+        del _ASTRO_CACHE[k]
+    if len(_ASTRO_CACHE) >= CACHE_MAX:
+        _ASTRO_CACHE.popitem(last=False)
+    _ASTRO_CACHE[key] = (bucket, d)
+    return json_response(d)

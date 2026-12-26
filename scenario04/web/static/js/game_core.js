@@ -139,6 +139,7 @@
     loadScript("/static/js/games_debris_i18n.js" + v)
       .then(function () { return loadScript("/static/js/games_debris.js" + v); })
       .then(function () { return loadScript("/static/js/games_debris_game.js" + v); })
+      .then(function () { return loadScript("/static/js/games_astro.js" + v); })
       .then(function () {
         setLang(LANG);
         document.dispatchEvent(new CustomEvent("sdg-tab", { detail: "debris" }));

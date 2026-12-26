@@ -1,0 +1,31 @@
+{# 由 tools/sync_debris.py 自 RUST_SatDashboard/web/ext/games.html 擷取，請勿直接修改 #}
+<div id="tab-astro">
+    <h3>🔭 衛星太多太亮，望遠鏡會拍到什麼？</h3>
+    <div class="hint">以真實星表為背景，模擬望遠鏡一次曝光的 CCD 影像：衛星被太陽照到時，會在影像上留下亮線（光跡）。可比較現況、「10 萬顆 Starlink」與「百萬顆（Starmind）」情境。</div>
+    <div class="row"><label>觀測地點</label><select id="s-site"><option value="23.4686,120.8736,2.862,21.5">鹿林天文台（2,862 m）</option>
+      <option value="24.1444,121.2722,3.0,21.6">合歡山暗空公園（3,000 m）</option><option value="25.03,121.56,0.01,18.5">台北（光害）</option></select></div>
+    <div class="row"><label>指向</label><select id="s-target"><option value="altaz">方位／仰角（下方輸入）</option>
+      <option value="56.75,24.12">昴宿星團 M45</option><option value="83.82,-5.39">獵戶座大星雲 M42</option><option value="10.68,41.27">仙女座星系 M31</option></select></div>
+    <div class="row"><label>方位</label><input id="s-az" type="number" value="250" step="5"><label>仰角</label><input id="s-alt" type="number" value="35" step="5"></div>
+    <div class="row"><label>望遠鏡</label><select id="s-tel">
+      <option value="0.2,1.0">鹿林 1 m（視野 0.2°）</option><option value="1.0,0.2">業餘 20 cm（視野 1°）</option>
+      <option value="3.5,6.4" selected>Rubin 級巡天 8.4 m（視野 3.5°）</option><option value="10,0.1">廣角相機 10 cm（視野 10°）</option></select></div>
+    <div class="row"><label>曝光</label><select id="s-exp"><option>15</option><option selected>30</option><option>60</option><option>300</option></select><span class="hint">秒</span>
+      <label>情境</label><select id="s-scen"><option value="now">現況目錄</option><option value="mega">10 萬 Starlink 情境</option><option value="million">百萬顆（Starmind）情境</option></select></div>
+    <div class="row act"><button id="s-dusk">跳到今晚天文昏影（太陽 −13°）</button><button class="go" id="s-run">拍一張</button></div>
+    <canvas id="s-img" width="720" height="720" title="點一下放大" style="width:100%;background:#000;border:1px solid var(--line);border-radius:6px;margin-top:6px;cursor:zoom-in"></canvas>
+    <div class="row"><label class="chk" style="margin:0"><input type="checkbox" id="s-mark" checked>標出光跡</label>
+      <button id="s-cmp-run">比較：現況 vs 10 萬 Starlink</button></div>
+    <div id="s-res" class="hint"></div>
+    <div id="s-cmp" hidden>
+      <h3>現況 vs 10 萬 Starlink（左右拖曳）</h3>
+      <div id="s-cmp-box"><canvas id="s-cmp-a" width="720" height="720"></canvas><canvas id="s-cmp-b" width="720" height="720"></canvas>
+        <div id="s-cmp-line"></div><span class="lab l">現況</span><span class="lab r">10 萬 Starlink</span></div>
+      <input id="s-cmp-x" type="range" min="0" max="100" step="0.5" value="50">
+      <div id="s-cmp-res" class="hint"></div>
+    </div>
+    <h3>整夜每次曝光被劃幾條（同指向、每 10 分鐘）</h3>
+    <canvas id="s-night" width="760" height="220" style="width:100%;background:#0b1622;border:1px solid var(--line);border-radius:6px"></canvas>
+    <div class="hint">灰色區為太陽仰角高於 −12°（不算）或指向仰角低於 20°。</div>
+    <div class="hint" style="margin-top:8px">方法：衛星位置用真實 TLE（SGP4）與假想 Walker 星座；被太陽照到（圓柱形地影）才會發光；亮度 m = m₁₀₀₀ + 5·log10(距離/1000 km) 再加朗伯球相位修正（Starlink 取 m₁₀₀₀ ≈ 5.8）。影像以光子數合成：天空背景依地點與昏影亮度、泊松雜訊、視寧度 1.5″、滿井每 0.5″ 像素 10 萬電子；8 等以下背景星依星數統計隨機產生（示意）。望遠鏡追蹤恆星，所以同步軌道衛星也會拉成短線。星表：d3-celestial（Hipparcos／Tycho，BSD-3）。</div>
+</div>

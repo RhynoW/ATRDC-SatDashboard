@@ -10,6 +10,7 @@
   天文觀測夢魘（前端與星表；後端為 numpy 移植 scenario04/api/games_astro.py，不自動同步）
             RUST_SatDashboard/web/ext/games_astro.js（星表路徑改為 /static/data/stars8.json）→ scenario04/web/static/js/
             RUST_SatDashboard/web/ext/stars8.json → scenario04/web/static/data/stars8.json
+  兒童版    RUST_SatDashboard/web/ext/game_kids.js → scenario04/web/static/js/game_kids.js
             RUST_SatDashboard/web/ext/games.html 的 <div id="tab-astro"> 區塊 → scenario04/web/templates/_game_astro_panel.html
 
 用法（在 scenario-advanced01 目錄）：
@@ -74,6 +75,7 @@ def targets() -> dict[Path, str]:
     if astro.count('"/ext/stars8.json"') != 1:
         raise SystemExit("games_astro.js 找不到星表路徑 /ext/stars8.json，請更新 sync_debris.py")
     out[JS / "games_astro.js"] = astro.replace('"/ext/stars8.json"', '"/static/data/stars8.json"')
+    out[JS / "game_kids.js"] = lf((RUST / "web" / "ext" / "game_kids.js").read_text(encoding="utf-8"))   # 兒童版 /game1～/game4（兩版共用）
     out[JS.parent / "data" / "stars8.json"] = lf((RUST / "web" / "ext" / "stars8.json").read_text(encoding="utf-8"))
     return out
 

@@ -1,7 +1,9 @@
 /* 兒童版太空小遊戲 /game1～/game4（12 歲可自行操作；介面四語：繁中、English、日本語、Bahasa Melayu）
  * 每頁只有一個遊戲：大按鈕選情境 → 一個大按鈕執行 → 一句白話結果。
  * 不另寫計算：設定「大人模式」裡原本的面板欄位、按原本的執行鈕（或呼叫 COLLIDE_CORE／MEGA_CORE），
- * 所以數字與 /game 完整版相同。由 game_core.js 在遊戲程式載入後載入（window.GAME_ONLY 指定遊戲）。
+ * 所以數字與完整版（線上 /game、單機 /games）相同。線上版由 game_core.js、Rust 單機版由 game_kids_core.js 在遊戲程式載入後載入
+ * （window.GAME_ONLY 指定遊戲）。線上版與單機版共用同一份檔案：以 Rust 單機版 web/ext/game_kids.js 為準，
+ * scenario-advanced01 的 tools/sync_debris.py 複製到 scenario04/web/static/js/。
  * 語言切換：game_core.js 呼叫 window.KID_RELANG(lang)；選項、結果、紀錄都以新語言重畫。 */
 (function () {
   "use strict";
@@ -19,10 +21,10 @@
     home: ["大人完整版 →", "Full version →", "大人向けフル版 →", "Versi penuh →"],
     homeTip: ["完整版：所有參數都可以調整", "Full version: every setting can be changed", "フル版：すべての設定を変えられます", "Versi penuh: semua tetapan boleh diubah"],
     adult: ["🔧 大人模式（全部參數）", "🔧 Grown-up mode (all settings)", "🔧 大人モード（全設定）", "🔧 Mod dewasa (semua tetapan)"],
-    note: ["計算和大人完整版（/game）相同；數字是模擬，用來比較「如果這樣會怎樣」，不是預測。線上版同時只算一個，人多時請等一下再按。",
-      "Same calculations as the full version (/game). The numbers are a simulation for comparing “what if…”, not a forecast. The site runs one calculation at a time, so wait a moment if it is busy.",
-      "計算はフル版（/game）と同じです。数字は「もし〜だったら」を比べるためのシミュレーションで、予測ではありません。オンライン版は一度に一つだけ計算するので、混んでいるときは少し待ってください。",
-      "Pengiraan sama seperti versi penuh (/game). Nombor ini simulasi untuk membandingkan “bagaimana jika…”, bukan ramalan. Laman ini mengira satu demi satu, jadi tunggu sebentar jika sibuk."],
+    note: ["計算和大人完整版（{u}）相同；數字是模擬，用來比較「如果這樣會怎樣」，不是預測。線上版同時只算一個，人多時請等一下再按。",
+      "Same calculations as the full version ({u}). The numbers are a simulation for comparing “what if…”, not a forecast. The site runs one calculation at a time, so wait a moment if it is busy.",
+      "計算はフル版（{u}）と同じです。数字は「もし〜だったら」を比べるためのシミュレーションで、予測ではありません。オンライン版は一度に一つだけ計算するので、混んでいるときは少し待ってください。",
+      "Pengiraan sama seperti versi penuh ({u}). Nombor ini simulasi untuk membandingkan “bagaimana jika…”, bukan ramalan. Laman ini mengira satu demi satu, jadi tunggu sebentar jika sibuk."],
     pick: ["選好之後，按上面的大按鈕！", "Make your choices, then press the big button above!", "選んだら、上の大きなボタンを押してね！", "Buat pilihan, kemudian tekan butang besar di atas!"],
     log: ["📒 我的紀錄（比比看）", "📒 My results (compare them!)", "📒 わたしの記録（くらべてみよう）", "📒 Rekod saya (bandingkan!)"],
     busy: ["現在有別人也在玩，等 10 秒再按一次就好 🙏", "Someone else is playing right now. Wait 10 seconds and press again 🙏",
@@ -54,7 +56,7 @@
     aBusy: ["📸 拍照中…", "📸 Taking the photo…", "📸 撮影中…", "📸 Sedang mengambil gambar…"],
     aBusyM: ["（100 萬顆要算約 20 秒）", " (1 million takes about 20 s)", "（100 万機は約 20 秒）", " (sejuta ambil kira-kira 20 saat)"],
     aWait: ["望遠鏡正在曝光… ⏳", "The telescope is taking the picture… ⏳", "望遠鏡で露出中… ⏳", "Teleskop sedang mengambil gambar… ⏳"],
-    aUnit: [" 條光跡", " streaks", " 本の光跡", " jalur"],
+    aUnit: [" 條光跡", " streak(s)", " 本の光跡", " jalur"],
     aSay0: ["好乾淨！這張沒有被衛星劃到 🎉", "So clean! No satellite crossed this photo 🎉", "きれい！この写真には衛星が写っていません 🎉", "Bersih! Tiada satelit melintasi gambar ini 🎉"],
     aSay1: ["有 {n} 條白線，大部分星星還看得到。", "{n} white line(s) — you can still see most of the stars.", "白い線が {n} 本。星はまだほとんど見えます。", "{n} garis putih — kebanyakan bintang masih kelihatan."],
     aSay2: ["白線變多了，天文學家要花很多時間清理照片 😟", "More white lines — astronomers must spend a long time cleaning the photo 😟",
@@ -76,7 +78,7 @@
     cGo2: ["💥 換個方式再撞！", "💥 Try another crash!", "💥 別のぶつけ方で！", "💥 Cuba perlanggaran lain!"],
     cView: ["👀 看碎片散開（右邊 3D 地球）", "👀 Watch the debris spread (3D globe)", "👀 かけらが広がる様子（右の 3D 地球）", "👀 Lihat serpihan tersebar (glob 3D)"],
     cT: [["10 分鐘後", "after 10 min", "10 分後", "selepas 10 min"], ["1 天後", "after 1 day", "1 日後", "selepas 1 hari"], ["1 年後", "after 1 year", "1 年後", "selepas 1 tahun"]],
-    cUnit: [" 塊碎片", " pieces of debris", " 個のかけら", " serpihan"],
+    cUnit: [" 塊碎片", " piece(s) of debris", " 個のかけら", " serpihan"],
     cCat: ["兩顆都碎掉了！", "Both satellites smashed to pieces!", "2 機ともこなごなに！", "Kedua-dua satelit hancur!"],
     cPart: ["大衛星只被打掉一小塊，但還是噴出碎片。", "The big satellite only lost a small piece, but debris still flew out.", "大きな衛星は一部が欠けただけですが、かけらは飛び散りました。", "Satelit besar cuma hilang sedikit, tetapi serpihan tetap tercampak."],
     cV: ["相對速度 km/s<br>（約子彈的 {n} 倍）", "crash speed km/s<br>(about {n}× a bullet)", "相対速度 km/s<br>（弾丸の約 {n} 倍）", "kelajuan km/s<br>(kira-kira {n}× peluru)"],
@@ -339,7 +341,7 @@
     $("quest-text").textContent = T("q" + n);
     $("pg-home").textContent = T("home"); $("pg-home").title = T("homeTip");
     $("adult-sum").textContent = T("adult");
-    $("kid-note").textContent = T("note");
+    $("kid-note").textContent = T("note", { u: window.GAME_FULL || "/game" });   // 完整版網址：線上版 /game、Rust 單機版 /games
   }
   window.KID_RELANG = function (l) { LANG = l; frame(); render(); };
 

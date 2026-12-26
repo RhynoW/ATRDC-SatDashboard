@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+{% include "_net_retry.html" %}
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{ g.icon }} {{ g.title }} — 太空小遊戲（兒童版）</title>
+{% include "_cesium_loader.html" %}
+<style>
+:root{--bg:#0d1117;--panel:#161b22;--line:#30363d;--text:#c9d1d9;--hi:#e6edf3;--mute:#8b949e;--acc:#58a6ff;--ok:#3fb950;--warn:#f2a73b;--bad:#ff7b72;--kid:#ffd84d}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:16px "Microsoft JhengHei","Noto Sans TC","Noto Sans CJK TC","Hiragino Sans",sans-serif}
+#top{min-height:56px;display:flex;align-items:center;gap:8px;padding:6px 14px;border-bottom:3px solid var(--kid);background:#010409;flex-wrap:wrap}
+#top h1{font-size:20px;margin:0 8px 0 0;color:var(--kid);white-space:nowrap}
+#nav{display:flex;gap:6px;flex-wrap:wrap}
+#nav a{padding:6px 12px;border-radius:20px;background:#21262d;color:var(--hi);text-decoration:none;font-size:15px;border:2px solid transparent}
+#nav a.on{border-color:var(--kid);color:var(--kid);font-weight:700}
+#lang-switcher{display:flex;gap:4px;margin-left:auto}
+.lang-btn{padding:4px 9px;background:#21262d;color:var(--mute);border:1px solid var(--line);border-radius:6px;font-size:13px;cursor:pointer}
+.lang-btn.active{background:var(--kid);color:#111;border-color:var(--kid);font-weight:700}
+#top .home{color:var(--acc);text-decoration:none;white-space:nowrap;font-size:14px}
+#main{display:flex;height:calc(100% - 56px)}
+#side{width:460px;min-width:460px;overflow:auto;border-right:1px solid var(--line);padding:12px 16px 24px}
+#map{flex:1;position:relative}
+#cesium{position:absolute;inset:0}
+.cesium-widget-credits{display:none!important}
+#loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--mute);z-index:2}
+/* 兒童版介面 */
+.quest{font-size:22px;font-weight:900;color:var(--hi);line-height:1.4;margin:4px 0 12px}
+.step{margin:14px 0 6px;font-size:17px;font-weight:700;color:var(--kid)}
+.step b{display:inline-block;width:28px;height:28px;line-height:28px;text-align:center;border-radius:50%;background:var(--kid);color:#111;margin-right:6px}
+.choices{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.choices.two{grid-template-columns:repeat(2,1fr)}
+.ch{background:#1c2230;color:var(--hi);border:3px solid #30363d;border-radius:16px;padding:10px 6px;cursor:pointer;font:inherit;font-size:15px;line-height:1.3;text-align:center}
+.ch span{display:block;font-size:30px;margin-bottom:2px}
+.ch small{display:block;color:var(--mute);font-size:12px;margin-top:2px}
+.ch:hover{border-color:#58a6ff}
+.ch.on{border-color:var(--kid);background:#2b2610;box-shadow:0 0 0 2px #ffd84d55}
+.big{display:block;width:100%;margin:16px 0 8px;padding:16px;border:none;border-radius:18px;background:var(--kid);color:#111;font:inherit;font-size:24px;font-weight:900;cursor:pointer;box-shadow:0 6px 0 #b39500}
+.big:active{transform:translateY(3px);box-shadow:0 3px 0 #b39500}
+.big:disabled{opacity:.6;cursor:progress}
+.kres{margin-top:8px;padding:12px 14px;border-radius:16px;background:var(--panel);border:2px solid var(--line);line-height:1.6;min-height:52px}
+.kres .num{font-size:44px;font-weight:900;color:var(--kid);line-height:1.1}
+.kres .num small{font-size:20px}
+.kres .say{font-size:17px;color:var(--hi);margin-top:4px}
+.kres .tip{font-size:14px;color:var(--mute);margin-top:6px}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:6px}
+.card{background:#0f1520;border:2px solid var(--line);border-radius:14px;padding:8px;text-align:center}
+.card b{display:block;font-size:24px;color:var(--hi)}
+.card i{font-style:normal;font-size:13px;color:var(--mute)}
+.log{margin-top:10px;font-size:14px}
+.log div{padding:4px 8px;border-bottom:1px dashed #30363d}
+.bar{height:22px;border-radius:11px;background:#21262d;overflow:hidden;margin:3px 0 8px}
+.bar i{display:block;height:100%;border-radius:11px}
+#kid-stage canvas{width:100%;border-radius:12px;border:2px solid var(--line);background:#000;margin-top:8px}
+/* 大人模式：原本完整版面板 */
+#adult{margin-top:20px;border-top:1px solid var(--line);padding-top:8px;font-size:13px}
+#adult>summary{cursor:pointer;color:var(--mute);font-size:14px}
+#adult h3{font-size:13px;color:var(--hi);margin:14px 0 6px;border-left:3px solid #a371f7;padding-left:6px}
+#adult .row{display:flex;gap:6px;align-items:center;margin:4px 0}
+#adult .row label{color:var(--mute);min-width:64px}
+#adult input[type=number],#adult input[type=date],#adult input[type=text],#adult select{background:var(--bg);color:var(--hi);border:1px solid var(--line);border-radius:6px;padding:3px 6px;width:100%;font:inherit}
+#adult input[type=range]{width:100%}
+#adult button{background:#21262d;color:var(--hi);border:1px solid var(--line);border-radius:6px;padding:4px 10px;cursor:pointer;font:inherit;white-space:nowrap}
+#adult button.go{background:#8957e5;border-color:#a371f7}
+#adult button:disabled{opacity:.55;cursor:progress}
+.hint{color:var(--mute);font-size:11px;line-height:1.55}
+label.chk{display:flex;gap:6px;align-items:center;cursor:pointer;margin:4px 0}
+table.kv{width:100%;border-collapse:collapse;font-size:12px}
+table.kv td{padding:2px 3px;border-bottom:1px solid #21262d;vertical-align:top}
+table.kv td:first-child{color:var(--mute);white-space:nowrap;width:96px}
+.views{display:flex;flex-wrap:wrap;gap:4px}
+#status{color:var(--mute);font-size:12px;margin-top:6px;min-height:14px}
+#side a{color:#79c0ff}
+.mission{margin:6px 0 8px;padding:7px 10px;border:1px solid #6e40c9;border-radius:8px;background:#1b1530}
+.coach{margin:6px 0;padding:6px 9px;border-left:3px solid #f2a73b;background:#2a2010;border-radius:4px;line-height:1.6}
+.coach b{color:#f2c46b}
+.act{position:sticky;bottom:0;z-index:5;background:var(--bg);padding:6px 0}
+#clockbar{display:flex;gap:6px;align-items:center;margin:2px 0 6px}
+#clockbar select{width:auto}
+#t-now-label{color:var(--hi);font-variant-numeric:tabular-nums}
+#lightbox{position:fixed;inset:0;z-index:50;background:#000e;display:flex;align-items:center;justify-content:center;cursor:zoom-out}
+#lightbox[hidden]{display:none}
+#lightbox img{max-width:96vw;max-height:92vh;image-rendering:pixelated;border:1px solid var(--line)}
+#lightbox .cap{position:absolute;top:10px;left:0;right:0;text-align:center;color:var(--mute)}
+#s-cmp-box{position:relative;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:#000}
+#s-cmp-box canvas{display:block;width:100%}
+#s-cmp-b{position:absolute;inset:0}
+#s-cmp-line{position:absolute;top:0;bottom:0;width:2px;background:#f2a73b;left:50%;pointer-events:none}
+#s-cmp-box .lab{position:absolute;bottom:6px;background:#000a;padding:1px 6px;border-radius:4px;font-size:11px}
+#s-cmp-box .lab.l{left:6px}#s-cmp-box .lab.r{right:6px;color:#f2a73b}
+@media (max-width: 820px){
+  html,body{height:auto}
+  #main{flex-direction:column;height:auto}
+  #map{order:-1;flex:none;position:sticky;top:0;z-index:6;height:36vh;min-height:200px;border-bottom:3px solid var(--kid)}
+  #side{width:auto;min-width:0;overflow:visible;border-right:none;padding:10px 12px 24px}
+  .ch{font-size:14px}.ch span{font-size:26px}
+}
+</style>
+</head>
+<body>
+<div id="top">
+  <h1 id="pg-title">🚀 太空小遊戲</h1>
+  <nav id="nav">{% for k, x in games.items() %}<a href="/game{{ k }}" data-n="{{ k }}" class="{{ 'on' if k == n else '' }}">{{ x.icon }} {{ k }}. <span>{{ x.title }}</span></a>{% endfor %}</nav>
+  <div id="lang-switcher">
+    <button type="button" class="lang-btn" data-lang="zh">中</button>
+    <button type="button" class="lang-btn" data-lang="en">EN</button>
+    <button type="button" class="lang-btn" data-lang="ja">日</button>
+    <button type="button" class="lang-btn" data-lang="ms">BM</button>
+  </div>
+  <a href="/game" class="home" id="pg-home" title="完整版：所有參數都可以調整">大人完整版 →</a>
+</div>
+<div id="main">
+  <div id="side">
+    <div class="quest">{{ g.icon }} <span id="quest-text">{{ g.q }}</span></div>
+    <div id="kid"></div>
+    <details id="adult">
+      <summary id="adult-sum">🔧 大人模式（全部參數）</summary>
+      <div id="clockbar"><span class="hint">時間（UTC+8）</span><span id="t-now-label">—</span>
+        <select id="t-speed" title="播放速度"><option value="">自訂</option><option value="60">1 分鐘／秒</option><option value="3600">1 小時／秒</option><option value="86400">1 天／秒</option><option value="2592000">30 天／秒</option></select>
+        <button type="button" id="t-play">⏸</button></div>
+      {% if g.key == "astro" %}{% include "_game_astro_panel.html" %}
+      {% elif g.key == "debris" %}{% include "_game_debris_panel.html" %}
+      {% elif g.key == "collide" %}<div id="collide-panel"></div>
+      {% elif g.key == "mega" %}<div id="mega-panel"></div>{% endif %}
+      <div id="status"></div>
+    </details>
+    <div class="hint" id="kid-note" style="margin-top:14px">計算和大人完整版（/game）相同；數字是模擬，用來比較「如果這樣會怎樣」，不是預測。線上版同時只算一個，人多時請等一下再按。</div>
+  </div>
+  <div id="map"><div id="cesium"></div><div id="loading">載入 3D 地球中…</div></div>
+</div>
+<div id="lightbox" hidden><div class="cap">點任意處關閉</div><img alt="放大"></div>
+<script>window.GAME_ONLY = {{ g.key | tojson }};</script>
+{% if g.key == "astro" %}<script src="/static/vendor/astronomy/astronomy.browser.min.js"></script>{% endif %}
+<script src="/static/js/game_core.js"></script>
+{% if g.key == "mega" %}<script src="/static/js/games_mega.js"></script>{% endif %}
+{% if g.key == "collide" %}<script src="/static/js/games_collide.js"></script>{% endif %}
+</body>
+</html>

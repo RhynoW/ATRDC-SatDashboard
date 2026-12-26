@@ -86,6 +86,23 @@ def game_page():
     return render_template("game.html")
 
 
+# 兒童版：一頁一個遊戲、大按鈕情境（12 歲可自行操作）；計算沿用 /game 的同一套程式與 API
+KIDS_GAMES = {
+    1: {"key": "astro", "icon": "🔭", "title": "天文觀測夢魘", "q": "衛星越來越多，望遠鏡拍到的星空會變怎樣？"},
+    2: {"key": "collide", "icon": "💫", "title": "衛星相撞", "q": "兩顆衛星撞在一起，碎片會飛去哪裡？"},
+    3: {"key": "debris", "icon": "💥", "title": "碎片連鎖", "q": "一顆衛星爆炸，會不會引發一連串碰撞？"},
+    4: {"key": "mega", "icon": "🌐", "title": "百萬顆衛星的未來", "q": "天上有 100 萬顆衛星，50 年後太空還安全嗎？"},
+}
+
+
+@bp.get("/game<int:n>")
+def game_kids_page(n: int):
+    g = KIDS_GAMES.get(n)
+    if not g:
+        return _error("沒有這個遊戲", 404)
+    return render_template("game_kids.html", n=n, g=g, games=KIDS_GAMES)
+
+
 MEGA_H0, MEGA_DH, MEGA_NB, MEGA_ACTIVE_DAYS = 200.0, 25.0, 72, 2922
 
 

@@ -8,6 +8,12 @@
   var LANG = "zh";
   try { LANG = localStorage.getItem("game_lang") || (window.SITE_LANG_DEFAULT || "zh"); } catch (e) { /* 私密模式 */ }
   if (["zh", "en", "ja"].indexOf(LANG) < 0) LANG = "zh";
+  // 兒童版 /game1～/game4：window.GAME_ONLY 指定單一遊戲（astro／collide／debris／mega），只載入該遊戲；
+  // 介面四語（中／EN／日／BM），兒童版文字由 game_kids.js 的字典處理，這裡只翻譯「大人模式」面板（馬來文無字典，維持中文）
+  var ONLY = window.GAME_ONLY || "";
+  if (ONLY) { try { LANG = localStorage.getItem("game_lang") || (window.SITE_LANG_DEFAULT || "zh"); } catch (e) { /* 略 */ } }
+  if (ONLY && ["zh", "en", "ja", "ms"].indexOf(LANG) < 0) LANG = "zh";
+  window.SDG_LANG = LANG;
   window.SDG_LANG = LANG;
 
   // 頁面外框的字串（面板與遊戲本身的字串在 games_debris_i18n.js）
@@ -82,10 +88,15 @@
   function setLang(l) {
     LANG = window.SDG_LANG = l;
     try { localStorage.setItem("game_lang", l); } catch (e) { /* 略 */ }
-    document.documentElement.lang = { zh: "zh-Hant", en: "en", ja: "ja" }[l];
-    document.title = P("碎片連鎖 — 太空小遊戲");
     document.querySelectorAll(".lang-btn").forEach(function (b) { b.classList.toggle("active", b.dataset.lang === l); });
-    ["top", "side", "loading"].forEach(function (id) { if ($(id)) translateDom($(id)); });
+    if (ONLY) {
+      if ($("adult")) translateDom($("adult"));
+      if (window.KID_RELANG) window.KID_RELANG(l);
+    } else {
+      document.documentElement.lang = { zh: "zh-Hant", en: "en", ja: "ja" }[l];
+      document.title = P("碎片連鎖 — 太空小遊戲");
+      ["top", "side", "loading"].forEach(function (id) { if ($(id)) translateDom($(id)); });
+    }
     var H = window.SDG_DEBRIS;
     if (H && H.relangGame) H.relangGame();
     if (H && H.relang) H.relang();
@@ -134,21 +145,22 @@
     $("t-play").onclick = function () { clk.shouldAnimate = !clk.shouldAnimate; this.textContent = clk.shouldAnimate ? "⏸" : "▶"; };
     setInterval(function () { $("t-now-label").textContent = tw(Cesium.JulianDate.toDate(clk.currentTime), true); }, 250);
     function icrf(jd, res) { return Cesium.Transforms.computeIcrfToFixedMatrix(jd, res) || Cesium.Transforms.computeTemeToPseudoFixedMatrix(jd, res); }
-    window.SDG = { viewer: viewer, status: status, tw: tw, fmt: fmt, icrf: icrf, tab: function () { return "debris"; } };
+    window.SDG = { viewer: viewer, status: status, tw: tw, fmt: fmt, icrf: icrf, tab: function () { return ONLY || "debris"; } };
     var v = "?v=" + (window.GAME_BUILD || "1");
-    loadScript("/static/js/games_debris_i18n.js" + v)
-      .then(function () { return loadScript("/static/js/games_debris.js" + v); })
-      .then(function () { return loadScript("/static/js/games_debris_game.js" + v); })
-      .then(function () { return loadScript("/static/js/games_astro.js" + v); })
+    var list = { astro: ["games_astro.js"], collide: [], mega: [],
+      debris: ["games_debris_i18n.js", "games_debris.js", "games_debris_game.js"] }[ONLY] ||
+      ["games_debris_i18n.js", "games_debris.js", "games_debris_game.js", "games_astro.js"];
+    if (ONLY) list = list.concat(["game_kids.js"]);
+    list.reduce(function (p, f) { return p.then(function () { return loadScript("/static/js/" + f + v); }); }, Promise.resolve())
       .then(function () {
         setLang(LANG);
-        document.dispatchEvent(new CustomEvent("sdg-tab", { detail: "debris" }));
+        document.dispatchEvent(new CustomEvent("sdg-tab", { detail: ONLY || "debris" }));
       })
       .catch(function (e) { status("載入失敗：" + e.message); });
   }
 
   // 示範：Envisat、×1,000 誇張模式引爆，播放前 3 小時
-  $("pg-demo").onclick = function () {
+  if ($("pg-demo")) $("pg-demo").onclick = function () {
     var btn = this, run = $("d-run");
     if (!run) return;
     btn.disabled = true;

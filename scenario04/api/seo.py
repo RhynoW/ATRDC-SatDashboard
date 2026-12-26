@@ -52,6 +52,14 @@ PAGES: dict[str, tuple[str, str]] = {
                    "衛星近距離接近（RPO）案例總覽：相對距離、碰撞機率與 3D 重播。"),
     "/game": ("碎片連鎖 — 太空碎片與凱斯勒效應模擬遊戲",
               "以 NASA 標準解體模型與蒙地卡羅模擬衛星解體與凱斯勒連鎖，體驗太空碎片緩解決策。中／英／日。"),
+    "/game1": ("天文觀測夢魘（兒童版）— 衛星越來越多，望遠鏡拍到什麼？",
+               "給 12 歲兒童的太空小遊戲：選地點、望遠鏡與衛星數量，拍一張模擬星空照片，看衛星光跡。中／英／日／馬來文。"),
+    "/game2": ("衛星相撞（兒童版）— 碎片會飛去哪裡？",
+               "給 12 歲兒童的太空小遊戲：選擇誰撞誰、怎麼撞，看碎片數量、速度與 3D 碎片雲。中／英／日／馬來文。"),
+    "/game3": ("碎片連鎖（兒童版）— 衛星爆炸會引發連鎖碰撞嗎？",
+               "給 12 歲兒童的太空小遊戲：引爆一顆衛星，模擬 10 年內碎片與連鎖碰撞。中／英／日／馬來文。"),
+    "/game4": ("百萬顆衛星的未來（兒童版）— 50 年後太空還安全嗎？",
+               "給 12 歲兒童的太空小遊戲：當太空交通警察選一個規則，快轉 50 年看碎片變化。中／英／日／馬來文。"),
     "/lab": ("會合與機動實驗室 — Conjunction & Maneuver Lab",
              "衛星會合篩選、碰撞機率與避撞機動的互動實驗室。"),
     "/orbit": ("衛星軌道要素歷史 — 半長軸、傾角、升交點",
@@ -75,7 +83,7 @@ PAGES: dict[str, tuple[str, str]] = {
 # sitemap 收錄的頁面（不含需參數才有內容者）與相對優先度
 SITEMAP: list[tuple[str, str]] = [
     ("/", "1.0"), ("/tracker", "0.9"), ("/story", "0.9"), ("/forecast", "0.8"), ("/starlink", "0.8"),
-    ("/game", "0.8"), ("/rpo/cases", "0.7"), ("/rpo", "0.6"), ("/lab", "0.6"), ("/orbit-tuner", "0.6"),
+    ("/game", "0.8"), ("/game1", "0.7"), ("/game2", "0.7"), ("/game3", "0.7"), ("/game4", "0.7"), ("/rpo/cases", "0.7"), ("/rpo", "0.6"), ("/lab", "0.6"), ("/orbit-tuner", "0.6"),
     ("/satadmin", "0.6"), ("/launch", "0.6"), ("/obs", "0.5"), ("/taipei", "0.5"), ("/cable", "0.5"),
     ("/orbit", "0.5"), ("/track", "0.5"), ("/manual", "0.7"),
 ]
@@ -112,6 +120,14 @@ PAGES_EN: dict[str, tuple[str, str]] = {
     "/game": ("Debris Cascade — Space Debris & Kessler Syndrome Game",
               "Simulate satellite breakups (NASA Standard Breakup Model) and Kessler cascades with Monte Carlo, "
               "and try debris-mitigation decisions. English, Chinese and Japanese."),
+    "/game1": ("Astronomer's Nightmare (Kids) — What Will Telescopes See with More Satellites?",
+               "A space mini-game for kids aged 12: pick a place, a telescope and how many satellites, then take a simulated photo of the night sky. English, Chinese, Japanese and Malay."),
+    "/game2": ("Satellite Crash (Kids) — Where Does the Debris Go?",
+               "A space mini-game for kids aged 12: choose who crashes and how, then see the debris count, crash speed and a 3D debris cloud. English, Chinese, Japanese and Malay."),
+    "/game3": ("Debris Chain Reaction (Kids) — Can One Explosion Start a Cascade?",
+               "A space mini-game for kids aged 12: blow up a satellite and simulate 10 years of debris and chain-reaction crashes. English, Chinese, Japanese and Malay."),
+    "/game4": ("A Million Satellites (Kids) — Will Space Be Safe in 50 Years?",
+               "A space mini-game for kids aged 12: be the space traffic police, pick a rule and fast-forward 50 years. English, Chinese, Japanese and Malay."),
     "/lab": ("Conjunction & Maneuver Lab",
              "Interactive lab for conjunction screening, collision probability and collision-avoidance maneuvers."),
     "/orbit": ("Orbital Element History — SMA, Inclination, RAAN",
@@ -134,7 +150,7 @@ PAGES_EN: dict[str, tuple[str, str]] = {
 _OG_LOCALE = {"zh": "zh_TW", "en": "en_US", "ja": "ja_JP"}
 # 有英文介面的頁面：多語版預設英文介面（window.SITE_LANG_DEFAULT）且輸出英文 meta。
 # 其餘頁面（過頂預報、衛星管理、觀測、一箭多星、手冊、StoryMap 內容、實驗室）介面為中文，meta 維持繁中。
-_EN_UI = {"/", "/starlink", "/rpo", "/rpo/cases", "/game", "/orbit", "/orbit-tuner", "/taipei", "/cable", "/track", "/tracker", "/forecast"}
+_EN_UI = {"/", "/starlink", "/rpo", "/rpo/cases", "/game", "/game1", "/game2", "/game3", "/game4", "/orbit", "/orbit-tuner", "/taipei", "/cable", "/track", "/tracker", "/forecast"}
 _HEAD_RE = re.compile(r"<head(\s[^>]*)?>", re.I)
 _LANG_SCRIPT = "<script>window.SITE_LANG_DEFAULT='en';</script>"
 _HTML_LANG_RE = re.compile(r'<html\s+lang="[^"]*"', re.I)

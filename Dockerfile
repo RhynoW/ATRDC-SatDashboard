@@ -11,7 +11,7 @@ RUN mkdir -p /opt/duckdb && cd /opt/duckdb \
     && curl -fL --retry 3 -o l.zip https://github.com/duckdb/duckdb/releases/download/v1.5.6/libduckdb-linux-amd64.zip \
     && unzip -q l.zip && rm l.zip
 ARG RUST_REPO=https://github.com/RhynoW/Sat_TraingDataExtension.git
-ARG RUST_REF=b4de1d4520993c9f3fc92417a85b30c98a00f7c0
+ARG RUST_REF=69d7ca121ff13443e8ccdf97186241193a812a6e
 WORKDIR /repo
 RUN git init -q . && git remote add origin "$RUST_REPO" \
     && git sparse-checkout init --cone && git sparse-checkout set RUST_SatDashboard \

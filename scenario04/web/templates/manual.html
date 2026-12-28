@@ -64,6 +64,7 @@ hr{display:none}
 <li><a href="#tracker">衛星追蹤（/tracker）</a></li>
 <li><a href="#rporpo">RPO功能測試（/rpo）</a></li>
 <li><a href="#storymapstory">StoryMap（/story）</a></li>
+<li><a href="#maneuver">衛星軌道機動偵測（/maneuver）</a></li>
 </ul>
 </li>
 <li><a href="#satadmin">六、衛星管理（/satadmin）</a><ul>
@@ -559,6 +560,27 @@ PDF 版：網址 <code>/manual.pdf</code>（手冊頁左上角「⬇ 下載 PDF 
 <ul>
 <li>故事清單頁列出所有敘事頁，點選卡片進入。</li>
 <li>每個故事整合地圖、統計圖與說明，例如星系生命週期、日本發射、海陸空天整合展示。</li>
+</ul>
+<h3 id="maneuver">衛星軌道機動偵測（/maneuver）</h3>
+<p>以公開 TLE 偵測單一衛星的軌道機動；介面可切換中文、日文、英文。主選單按「機動偵測」進入，另有兩個相關頁面：</p>
+<ul>
+<li><code>/maneuver/story</code>：42 個太空態勢感知案例（StoryMap），用頁面上的「上一個／下一個案例」換頁。</li>
+<li><code>/maneuver/book</code>：線上書，可下載 PDF。</li>
+</ul>
+<p>偵測工具頁的使用順序：</p>
+<ol>
+<li>「查詢」輸入 NORAD 編號或名稱（可用萬用字元），選日期範圍後執行。</li>
+<li>「互動式門檻」可調整 P2 拋物線門檻與 F10.7 自適應倍率；改完重新執行即生效。</li>
+<li>「結果摘要」列出候選事件數；下方依序是半長軸時序、遠地點／近地點高度、SupGP 參考事件（營運者星曆，只有提供 SupGP 的星系才有）。</li>
+<li>A～F 各節：A 候選事件清單，B 阻力模型殘差與融合評分器，C 計數口徑與判定流程（含 P1–P6 策略觸發數、有效門檻曲線），D 各層偵測器原始輸出（CUSUM、BOCPD、ML 逐窗、Model 2），E 軌道根數變化，F 分析註記。</li>
+<li>報告匯出：PDF 分 F1 摘要版與 F2 技術完整版，另可下載 CSV、Markdown。</li>
+<li>「其他分析工具」：MEME 與 TLE 比較、資料品質稽核、星系級異常分析、合成 TLE 批次生成、兩星相對運動重建。</li>
+</ol>
+<p>注意事項：</p>
+<ul>
+<li>TLE 本身有約 1–5 km 位置不確定度，小於約 2 km 的機動召回率偏低；SupGP 對照的分級召回見 StoryMap 案例 42。</li>
+<li>線上版不提供 SSA-RAG 知識問答、TASA 研究支線重算與 N2YO／KeepTrack 衛星資料線上查詢，這些只在單機版提供。</li>
+<li>線上版的 TLE 由 Hugging Face dataset 遠端讀取，第一次查詢一顆衛星約需 10–20 秒。</li>
 </ul>
 <hr />
 <h2 id="satadmin">六、衛星管理（/satadmin）</h2>

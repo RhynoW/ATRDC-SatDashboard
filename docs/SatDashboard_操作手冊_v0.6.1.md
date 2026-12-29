@@ -1,6 +1,6 @@
-# ATRDC SatDashboard 操作手冊（v0.6.0）
+# ATRDC SatDashboard 操作手冊（v0.6.1）
 
-> 適用版本：Rust 單機版 v0.6.0（2026-12-28）與線上網頁版。
+> 適用版本：Rust 單機版 v0.6.1（2026-12-29）與線上網頁版。
 > PDF 版：網址 `/manual.pdf`（手冊頁左上角「⬇ 下載 PDF 版」），目錄、章節互相參照與外部網址都可點選，左側書籤可跳到各節。
 > 對象：第一次使用本系統的分析人員；不需要寫程式。
 
@@ -277,7 +277,7 @@ D:\SatDashboard\
 | llama.cpp | GitHub `ggml-org/llama.cpp` Releases，依電腦選一種：x64＋NVIDIA 用 `llama-bXXXX-bin-win-cuda-12.4-x64.zip`＋`cudart-llama-bin-win-cuda-12.4-x64.zip`（解壓到同一資料夾）；ARM64＋NVIDIA 用 `win-cuda-13.5-arm64` 兩個檔；沒有 NVIDIA 用 `win-cpu-x64` 或 `win-cpu-arm64` |
 | 生成模型 `Llama-Breeze2-3B-Instruct-Text.Q8_0.gguf`（3.84 GB） | Hugging Face `mradermacher/Llama-Breeze2-3B-Instruct-Text-GGUF` |
 | 向量模型 `bge-m3-q8_0.gguf`（635 MB） | Hugging Face `ggml-org/bge-m3-Q8_0-GGUF` |
-| 知識庫索引 `rag_index.bin` | 向系統提供者索取（專書段落＋向量），放到 `DB\rag_index.bin`；也可依第 3 步用自己的文件建立 |
+| 知識庫索引 `rag_index.bin`（約 14 MB） | Hugging Face dataset `RhynoWu/Rust_SatDashboard` 的 `rag/rag_index.bin`（https://huggingface.co/datasets/RhynoWu/Rust_SatDashboard/resolve/main/rag/rag_index.bin；專書段落＋向量），放到 `DB\rag_index.bin`；也可依第 3 步用自己的文件建立 |
 
 建議放法（資料夾名稱可自訂）：
 
@@ -996,6 +996,7 @@ SmartScreen 擋下時按「其他資訊」→「仍要執行」。公司電腦�
 
 | 版本 | 日期 | 重點 |
 |---|---|---|
+| v0.6.1 | 2026-12-29 | 操作手冊新增「本機 LLM 與 RAG 問答設定」；RAG 知識庫索引 `rag/rag_index.bin` 改由 Hugging Face dataset 提供下載 |
 | v0.6.0 | 2026-12-28 | 併入衛星軌道機動偵測（/maneuver 偵測工具、/maneuver/story 42 個 StoryMap 案例、/maneuver/book 線上書）：P1–P6 規則、CUSUM／BOCPD／SSA 統計、NRLMSIS 阻力殘差、ML 與融合評分器、SupGP 參考事件、PDF F1／F2 報告、兩星相對運動重建；單機版另有本機 RAG 問答（設定見「本機 LLM 與 RAG 問答設定」）與 TASA 研究支線重算 |
 | v0.5.1 | 2026-12-27 | 單機版任務規劃：選定過頂畫出地面軌跡與左右兩組離天底角可視範圍邊界（預設 15°／30°，可改 1–60°），並列出左右距離、入射角與可拍攝帶寬；選定衛星後其他衛星的灰色軌道淡化 |
 | v0.5.0 | 2026-12-26 | 單機版：地球畫面「🎥 視角」（Zoom 微調 2%／10%、輸入精確經緯度與高度、具名視角記憶與開頁自動套用、視角鎖定、匯出匯入 JSON）；拍攝排程可自選任一 NORAD 衛星、匯出入設定檔（條件、衛星、目標）與目標 CSV；雲量預報新增第二來源 Open-Meteo（NOAA GFS），可選或兩者取較保守值，離線準備可一併下載；新增「訂單管理」（/orders：訂單建立、狀態與歷程、截止日提醒、CSV／JSON 匯入匯出，可帶入拍攝排程並回寫預計衛星與時刻）；兒童版遊戲分頁 /game1～/game4（四語介面）同步到單機版 |

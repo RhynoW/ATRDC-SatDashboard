@@ -127,9 +127,9 @@ hr{display:none}
 </div>
 </nav>
 <main>
-<h1 id="atrdc-satdashboard-v060">ATRDC SatDashboard 操作手冊（v0.6.0）</h1>
+<h1 id="atrdc-satdashboard-v061">ATRDC SatDashboard 操作手冊（v0.6.1）</h1>
 <blockquote>
-<p>適用版本：Rust 單機版 v0.6.0（2026-12-28）與線上網頁版。
+<p>適用版本：Rust 單機版 v0.6.1（2026-12-29）與線上網頁版。
 PDF 版：網址 <code>/manual.pdf</code>（手冊頁左上角「⬇ 下載 PDF 版」），目錄、章節互相參照與外部網址都可點選，左側書籤可跳到各節。
 對象：第一次使用本系統的分析人員；不需要寫程式。</p>
 </blockquote>
@@ -630,8 +630,8 @@ PDF 版：網址 <code>/manual.pdf</code>（手冊頁左上角「⬇ 下載 PDF 
 <td>Hugging Face <code>ggml-org/bge-m3-Q8_0-GGUF</code></td>
 </tr>
 <tr>
-<td>知識庫索引 <code>rag_index.bin</code></td>
-<td>向系統提供者索取（專書段落＋向量），放到 <code>DB\rag_index.bin</code>；也可依第 3 步用自己的文件建立</td>
+<td>知識庫索引 <code>rag_index.bin</code>（約 14 MB）</td>
+<td>Hugging Face dataset <code>RhynoWu/Rust_SatDashboard</code> 的 <code>rag/rag_index.bin</code>（https://huggingface.co/datasets/RhynoWu/Rust_SatDashboard/resolve/main/rag/rag_index.bin；專書段落＋向量），放到 <code>DB\rag_index.bin</code>；也可依第 3 步用自己的文件建立</td>
 </tr>
 </tbody>
 </table>
@@ -1525,6 +1525,11 @@ SmartScreen 擋下時按「其他資訊」→「仍要執行」。公司電腦�
 </tr>
 </thead>
 <tbody>
+<tr>
+<td>v0.6.1</td>
+<td>2026-12-29</td>
+<td>操作手冊新增「本機 LLM 與 RAG 問答設定」；RAG 知識庫索引 <code>rag/rag_index.bin</code> 改由 Hugging Face dataset 提供下載</td>
+</tr>
 <tr>
 <td>v0.6.0</td>
 <td>2026-12-28</td>

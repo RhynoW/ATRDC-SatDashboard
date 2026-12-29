@@ -258,6 +258,89 @@ D:\SatDashboard\
 - 線上版不提供 SSA-RAG 知識問答、TASA 研究支線重算與 N2YO／KeepTrack 衛星資料線上查詢，這些只在單機版提供。
 - 線上版的 TLE 由 Hugging Face dataset 遠端讀取，第一次查詢一顆衛星約需 10–20 秒。
 
+### 本機 LLM 與 RAG 問答設定（僅單機版）
+
+機動偵測工具頁的「SSA-RAG 知識問答」與 F 節「自動解說」可以完全在本機執行，不需網路。SatDashboard 負責檢索與組合提示詞，模型推論交給 llama.cpp 的 `llama-server`（只綁 127.0.0.1）。LLM 只撰寫解說文字，不參與機動判定。
+
+**硬體**
+
+| 項目 | 建議 |
+|---|---|
+| 顯示卡 | NVIDIA 6 GB 以上（沒有也能用 CPU，每題約 1–3 分鐘） |
+| 記憶體 | 16 GB 以上（建議 32 GB） |
+| 磁碟 | 約 5 GB（兩個模型＋llama.cpp） |
+
+**1. 準備檔案（一次下載，之後不需網路）**
+
+| 檔案 | 來源 |
+|---|---|
+| llama.cpp | GitHub `ggml-org/llama.cpp` Releases，依電腦選一種：x64＋NVIDIA 用 `llama-bXXXX-bin-win-cuda-12.4-x64.zip`＋`cudart-llama-bin-win-cuda-12.4-x64.zip`（解壓到同一資料夾）；ARM64＋NVIDIA 用 `win-cuda-13.5-arm64` 兩個檔；沒有 NVIDIA 用 `win-cpu-x64` 或 `win-cpu-arm64` |
+| 生成模型 `Llama-Breeze2-3B-Instruct-Text.Q8_0.gguf`（3.84 GB） | Hugging Face `mradermacher/Llama-Breeze2-3B-Instruct-Text-GGUF` |
+| 向量模型 `bge-m3-q8_0.gguf`（635 MB） | Hugging Face `ggml-org/bge-m3-Q8_0-GGUF` |
+| 知識庫索引 `rag_index.bin` | 向系統提供者索取（專書段落＋向量），放到 `DB\rag_index.bin`；也可依第 3 步用自己的文件建立 |
+
+建議放法（資料夾名稱可自訂）：
+
+```
+SatDashboard\
+  SatDashboard-x64.exe
+  DB\space_db_slim.duckdb
+  DB\rag_index.bin
+  llm\llama\llama-server.exe（及同資料夾的 dll）
+  llm\models\Llama-Breeze2-3B-Instruct-Text.Q8_0.gguf
+  llm\models\bge-m3-q8_0.gguf
+```
+
+**2. 讓 SatDashboard 自動帶起 llama-server**
+
+在 SatDashboard 資料夾新增 `start_llm.bat`（內容如下），之後都用它啟動。SatDashboard 啟動時會帶起兩個 llama-server（8081 生成、8082 向量），在視窗按 Ctrl+C 結束時一併關閉。
+
+```
+@echo off
+chcp 65001 >nul
+cd /d "%~dp0"
+set "SATDASH_LLAMA_SERVER=%~dp0llm\llama\llama-server.exe"
+set "SATDASH_LLM_MODEL=%~dp0llm\models\Llama-Breeze2-3B-Instruct-Text.Q8_0.gguf"
+set "SATDASH_EMBED_MODEL=%~dp0llm\models\bge-m3-q8_0.gguf"
+set "SATDASH_RAG_INDEX=%~dp0DB\rag_index.bin"
+rem 沒有 NVIDIA 顯卡（CPU 版 llama.cpp）時改成 0
+set "SATDASH_LLM_NGL=99"
+SatDashboard-x64.exe
+pause
+```
+
+| 環境變數 | 說明 |
+|---|---|
+| `SATDASH_LLAMA_SERVER`、`SATDASH_LLM_MODEL`、`SATDASH_EMBED_MODEL` | 三個都設定才會自動啟動 llama-server |
+| `SATDASH_RAG_INDEX` | 索引檔位置；未設時往上層資料夾找 `DB\rag_index.bin` |
+| `SATDASH_LLM_NGL` | 放到 GPU 的層數，預設 99（全部）；CPU 版設 0 |
+| `SATDASH_LLM_CTX` | 生成模型上下文長度，預設 8192；顯存不足可改 4096（約省 0.5 GB） |
+| `SATDASH_LLM_URL`、`SATDASH_EMBED_URL` | 自行啟動 llama-server 或改埠時使用，預設 `http://127.0.0.1:8081`、`http://127.0.0.1:8082` |
+
+**3. 用自己的文件建立索引（可選）**
+
+向量服務（8082）執行中時，在命令提示字元執行：
+
+```
+SatDashboard-x64.exe rag-index --src D:\我的文件 --topic mydocs --out DB\rag_index.bin
+SatDashboard-x64.exe rag-index --src D:\其他文件 --topic more --append
+```
+
+- 讀取 `.md` 與 `.txt`，依標題與段落切成約 450 字的段落；路徑含 `\en\` 或 `\ja\` 時標為英文或日文，也可用 `--lang` 指定。
+- `--append` 加到既有索引；不加則覆寫。
+
+**4. 確認與使用**
+
+1. 瀏覽 `http://127.0.0.1:5013/api/maneuver/rag/health`，應回 `"engine":"local","ok":true`，並顯示索引段落數。
+2. 機動偵測工具頁「SSA-RAG 知識問答」：網址欄留空（有本機索引時自動使用內建 RAG）或填 `local`，選範例問題或自行輸入後送出。回答附信心度（high／medium／low）與來源段落；檢索不到相關段落時直接回「資料不足」。
+3. 查詢衛星前在側欄勾選「執行後自動送 RAG 解說」，查詢完成後產生 F 節自動解說。
+
+**注意事項**
+
+- 3B 小模型偶爾會說錯或編造，信心度 low 的回答請對照來源段落；以中文提問、中文資料回答的效果最好。
+- 8081／8082 已有其他 llama-server 在執行時，SatDashboard 直接使用它，不另外啟動。
+- 授權：Breeze2 為 Llama 3.2 Community License（對外發布須標示「Built with Llama」）；bge-m3 為 MIT。
+
 ---
 
 ## 六、衛星管理（/satadmin）
@@ -913,7 +996,7 @@ SmartScreen 擋下時按「其他資訊」→「仍要執行」。公司電腦�
 
 | 版本 | 日期 | 重點 |
 |---|---|---|
-| v0.6.0 | 2026-12-28 | 併入衛星軌道機動偵測（/maneuver 偵測工具、/maneuver/story 42 個 StoryMap 案例、/maneuver/book 線上書）：P1–P6 規則、CUSUM／BOCPD／SSA 統計、NRLMSIS 阻力殘差、ML 與融合評分器、SupGP 參考事件、PDF F1／F2 報告、兩星相對運動重建；單機版另有本機 RAG 問答與 TASA 研究支線重算 |
+| v0.6.0 | 2026-12-28 | 併入衛星軌道機動偵測（/maneuver 偵測工具、/maneuver/story 42 個 StoryMap 案例、/maneuver/book 線上書）：P1–P6 規則、CUSUM／BOCPD／SSA 統計、NRLMSIS 阻力殘差、ML 與融合評分器、SupGP 參考事件、PDF F1／F2 報告、兩星相對運動重建；單機版另有本機 RAG 問答（設定見「本機 LLM 與 RAG 問答設定」）與 TASA 研究支線重算 |
 | v0.5.1 | 2026-12-27 | 單機版任務規劃：選定過頂畫出地面軌跡與左右兩組離天底角可視範圍邊界（預設 15°／30°，可改 1–60°），並列出左右距離、入射角與可拍攝帶寬；選定衛星後其他衛星的灰色軌道淡化 |
 | v0.5.0 | 2026-12-26 | 單機版：地球畫面「🎥 視角」（Zoom 微調 2%／10%、輸入精確經緯度與高度、具名視角記憶與開頁自動套用、視角鎖定、匯出匯入 JSON）；拍攝排程可自選任一 NORAD 衛星、匯出入設定檔（條件、衛星、目標）與目標 CSV；雲量預報新增第二來源 Open-Meteo（NOAA GFS），可選或兩者取較保守值，離線準備可一併下載；新增「訂單管理」（/orders：訂單建立、狀態與歷程、截止日提醒、CSV／JSON 匯入匯出，可帶入拍攝排程並回寫預計衛星與時刻）；兒童版遊戲分頁 /game1～/game4（四語介面）同步到單機版 |
 | v0.3.9 | 2026-12-25 | 多目標拍攝排程模擬（僅單機版）：目標清單可匯入 CSV／KML（可拖放、座標去重）；新增「比較放寬方案」（每天張數、雲量、離天底角、天數逐一放寬，列出可多拍的目標與成本變化，並寫入報表）；每個拍攝機會標示雲量預報可信度（高／中／低），排程表、CSV 與報表一併輸出；StoryMap 新增「Taiwan-1 與高、中、低軌衛星備援」故事 |
